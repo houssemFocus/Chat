@@ -1,0 +1,185 @@
+================================================================================
+                    CHATAPP APPLICATION REQUIREMENTS
+================================================================================
+
+This document lists all the requirements needed to run the ChatApp application.
+
+================================================================================
+SYSTEM REQUIREMENTS
+================================================================================
+
+1. Operating System:
+   - Linux (recommended)
+   - macOS
+   - Windows (with WSL recommended)
+
+2. Python:
+   - Version: 3.8 or higher
+   - Required for backend server
+
+3. Node.js:
+   - Version: 16.0 or higher
+   - Required for frontend development and build
+
+4. Ollama:
+   - Latest version
+   - Required for AI model integration
+   - Installation: https://ollama.ai/
+
+5. Database:
+   - SQLite3 (included with Python)
+
+6. Disk Space:
+   - Minimum: 5 GB (for application and AI models)
+   - Recommended: 10+ GB
+
+================================================================================
+BACKEND REQUIREMENTS (Python)
+================================================================================
+
+Core Framework:
+- flask==3.0.0
+- flask-cors==4.0.0
+- python-dotenv==1.0.0
+
+AI/LLM Integration:
+- ollama>=0.6.0
+- langchain>=0.1.0
+- langchain-ollama>=0.1.0
+
+File Processing Libraries:
+- PyPDF2==3.0.1              # Basic PDF processing
+- PyMuPDF==1.23.8            # Advanced PDF with image extraction
+- python-docx==1.1.0         # Word document processing
+- openpyxl==3.1.2            # Excel spreadsheet processing
+- python-pptx==0.6.23        # PowerPoint presentation processing
+- pandas==2.1.4              # CSV and data processing
+
+Web Search:
+- ddgs>=9.9.1                # DuckDuckGo search integration
+
+Installation Command:
+    cd backend
+    pip install -r requirements.txt
+
+================================================================================
+FRONTEND REQUIREMENTS (Node.js/npm)
+================================================================================
+
+Runtime Dependencies:
+- react@^18.2.0              # React framework
+- react-dom@^18.2.0          # React DOM rendering
+- lucide-react@^0.294.0      # Icon library
+- marked@^17.0.1             # Markdown parser
+- react-markdown@^9.0.1      # Markdown rendering for React
+- react-syntax-highlighter@^15.5.0  # Code syntax highlighting
+- rehype-raw@^7.0.0          # HTML in markdown support
+- remark-gfm@^4.0.0          # GitHub Flavored Markdown
+
+Document Export:
+- docx@^9.5.1                # Word document generation
+- file-saver@^2.0.5          # File download utility
+- html2canvas@^1.4.1         # HTML to canvas conversion
+- jspdf@^3.0.4               # PDF generation
+
+Development Dependencies:
+- @types/file-saver@^2.0.7
+- @types/react@^18.2.43
+- @types/react-dom@^18.2.17
+- @types/react-syntax-highlighter@^15.5.11
+- @typescript-eslint/eslint-plugin@^6.14.0
+- @typescript-eslint/parser@^6.14.0
+- @vitejs/plugin-react@^4.2.1
+- eslint@^8.55.0
+- eslint-plugin-react-hooks@^4.6.0
+- eslint-plugin-react-refresh@^0.4.5
+- typescript@^5.2.2
+- vite@^7.2.2
+
+Installation Command:
+    cd frontend
+    npm install
+
+================================================================================
+AI MODELS (Ollama)
+================================================================================
+
+Required Models:
+- Any Ollama-compatible model for chat (e.g., llama2, mistral, gemma)
+
+Recommended Models for PDF Image Processing:
+- gemma2:4b                  # Recommended for image descriptions
+- llava                      # Vision model alternative
+- gemma2:2b                  # Lightweight alternative
+
+Installation Commands:
+    ollama pull llama2       # Basic chat model
+    ollama pull gemma2:4b    # For PDF image processing
+
+================================================================================
+INSTALLATION SUMMARY
+================================================================================
+
+1. Install System Requirements:
+   - Python 3.8+
+   - Node.js 16+
+   - Ollama
+
+2. Install Backend Dependencies:
+   cd backend
+   pip install -r requirements.txt
+
+3. Install Frontend Dependencies:
+   cd frontend
+   npm install
+
+4. Install AI Models:
+   ollama pull llama2
+   ollama pull gemma2:4b
+
+5. Initialize Database:
+   cd backend
+   python app.py
+   (Database will be created automatically on first run)
+
+================================================================================
+RUNNING THE APPLICATION
+================================================================================
+
+1. Start Ollama (if not running):
+   ollama serve
+
+2. Start Backend Server:
+   cd backend
+   python app.py
+   (Runs on http://localhost:5000)
+
+3. Start Frontend Development Server:
+   cd frontend
+   npm run dev
+   (Runs on http://localhost:5173)
+
+4. Build Frontend for Production:
+   cd frontend
+   npm run build
+
+================================================================================
+OPTIONAL FEATURES
+================================================================================
+
+Web Search Feature:
+- Requires: ddgs>=9.9.1 (already included)
+- No API keys needed (uses DuckDuckGo)
+
+PDF Image Extraction:
+- Requires: PyMuPDF==1.23.8 (already included)
+- Requires: gemma2:4b or llava model
+
+File Upload Support:
+- Supports: PDF, DOCX, XLSX, PPTX, CSV, TXT
+- All required libraries included in requirements.txt
+
+================================================================================
+END OF REQUIREMENTS
+================================================================================
+

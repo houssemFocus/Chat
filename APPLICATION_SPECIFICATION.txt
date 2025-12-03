@@ -1,0 +1,497 @@
+================================================================================
+                    CHATAPP - APPLICATION SPECIFICATION
+================================================================================
+
+PROJECT NAME: ChatApp
+VERSION: 1.0
+TYPE: AI-Powered Chat Application with File Processing
+ARCHITECTURE: Full-Stack Web Application (React + Flask)
+
+================================================================================
+1. APPLICATION OVERVIEW
+================================================================================
+
+ChatApp is a full-featured AI chat application that enables users to interact
+with local AI models (via Ollama) with advanced file processing capabilities,
+web search integration, and comprehensive conversation management.
+
+KEY CAPABILITIES:
+- Multi-user authentication system with token-based registration
+- Real-time streaming chat with multiple AI models
+- Advanced file processing (PDF, Word, Excel, PowerPoint, images)
+- PDF image extraction and AI-powered description generation
+- Web search integration for enhanced responses
+- Persistent conversation storage with user isolation
+- File management system with upload/download capabilities
+- Admin panel for user and token management
+- Responsive modern UI with dark/light theme support
+
+================================================================================
+2. SYSTEM ARCHITECTURE
+================================================================================
+
+FRONTEND:
+- Framework: React 18.2.0 with TypeScript
+- Build Tool: Vite 7.2.2
+- UI Components: Custom components with Lucide React icons
+- State Management: React Context API (Auth, Chat, Notifications)
+- Styling: CSS with modern gradients and animations
+- Markdown Rendering: react-markdown with syntax highlighting
+- Export Capabilities: PDF (jspdf), Word (docx), HTML (html2canvas)
+
+BACKEND:
+- Framework: Flask 3.0.0 (Python)
+- CORS: flask-cors 4.0.0
+- AI Integration: Ollama (local) + LangChain
+- Database: SQLite with custom ORM layer
+- Session Management: Flask sessions with 30-day persistence
+- File Storage: Local filesystem with user isolation
+
+AI/ML COMPONENTS:
+- Primary Interface: Ollama (local installation required)
+- LangChain Integration: ChatOllama for streaming responses
+- Default Model: gpt-oss:latest (configurable)
+- Image Description Model: Gemma 3 4B
+- Temperature Control: User-adjustable (0.1 - 2.0)
+
+================================================================================
+3. CORE FEATURES
+================================================================================
+
+3.1 AUTHENTICATION & USER MANAGEMENT
+------------------------------------
+- Token-based registration system
+- Hardcoded shared authentication token for all users
+- Admin user creation on first setup
+- Session-based authentication with 30-day persistence
+- User isolation (conversations, files, messages)
+- Admin panel for token management
+
+3.2 CHAT FUNCTIONALITY
+------------------------------------
+- Real-time streaming responses
+- Multiple AI model support (user-selectable)
+- Temperature control (0.1 - 2.0 range)
+- Conversation history with persistence
+- Message editing and deletion
+- Thinking blocks for AI reasoning display
+- Markdown rendering with code syntax highlighting
+- Copy message content functionality
+
+3.3 FILE PROCESSING
+------------------------------------
+Supported File Types:
+- PDF: Text extraction + image description (PyMuPDF)
+- Word Documents: .doc, .docx (python-docx)
+- Excel Spreadsheets: .xls, .xlsx (openpyxl, pandas)
+- PowerPoint: .ppt, .pptx (python-pptx)
+- Images: .jpg, .jpeg, .png, .gif, .webp, .bmp
+- Text Files: .txt, .md, .csv, .json, .xml, .html, .css, .js, .py, etc.
+
+PDF Image Processing:
+- Automatic image extraction from PDFs
+- AI-powered image descriptions using Gemma 3 4B
+- Duplicate detection (headers/footers/logos)
+- Brief 1-2 sentence descriptions
+- Descriptions inserted at exact image positions
+- Original text preservation
+
+3.4 WEB SEARCH INTEGRATION
+------------------------------------
+- DuckDuckGo search integration (ddgs library)
+- Optional web search toggle in chat interface
+- Search results incorporated into AI context
+- Automatic query extraction from user messages
+
+3.5 CONVERSATION MANAGEMENT
+------------------------------------
+- Create, read, update, delete conversations
+- Automatic title generation
+- Conversation history sidebar
+- Message persistence with timestamps
+- User-specific conversation isolation
+- File attachments linked to conversations
+
+3.6 FILE MANAGEMENT
+------------------------------------
+- Dedicated file manager interface
+- Upload files to user storage
+- Download uploaded files
+- Delete files with confirmation
+- View file metadata (size, type, date)
+- Image preview capabilities
+- File hash-based duplicate detection
+- Per-user file isolation
+
+================================================================================
+4. DATABASE SCHEMA
+================================================================================
+
+TABLES:
+1. users
+   - id, username, password_hash, is_admin, auth_token, created_at
+
+2. registration_tokens
+   - id, token, created_by, created_at, used_by, used_at, is_active
+
+3. conversations
+   - id, user_id, title, created_at, updated_at
+
+4. messages
+   - id, conversation_id, role, content, timestamp, attachments
+
+5. files
+   - id, user_id, conversation_id, message_id, filename, original_filename,
+     file_path, file_size, file_type, mime_type, is_image, image_description,
+     file_hash, created_at
+
+6. message_attachments
+   - id, message_id, file_id, attachment_data
+
+================================================================================
+5. API ENDPOINTS
+================================================================================
+
+AUTHENTICATION:
+- GET    /api/health                      - Health check
+- GET    /api/auth/check-setup            - Check if admin exists
+- POST   /api/auth/setup-admin            - Create first admin user
+- POST   /api/auth/register               - Register new user (requires token)
+- POST   /api/auth/login                  - User login
+- POST   /api/auth/logout                 - User logout
+- POST   /api/auth/verify                 - Verify auth token
+
+TOKEN MANAGEMENT (Admin Only):
+- POST   /api/tokens/create               - Create registration token
+- GET    /api/tokens/list                 - List all tokens
+- DELETE /api/tokens/delete/<id>          - Delete token
+- POST   /api/tokens/validate             - Validate registration token
+
+CHAT:
+- GET    /api/models                      - Get available AI models
+- POST   /api/chat                        - Non-streaming chat
+- POST   /api/chat/stream                 - Streaming chat
+- POST   /api/upload                      - Upload and process file
+
+CONVERSATIONS:
+- GET    /api/conversations               - Get user's conversations
+- POST   /api/conversations               - Create new conversation
+- GET    /api/conversations/<id>          - Get specific conversation
+- PUT    /api/conversations/<id>          - Update conversation title
+- DELETE /api/conversations/<id>          - Delete conversation
+- POST   /api/conversations/<id>/messages - Save message to conversation
+
+FILES:
+- GET    /api/files                       - Get user's files
+- GET    /api/files/<id>                  - Download file
+- GET    /api/files/<id>/view             - View file content
+- DELETE /api/files/<id>                  - Delete file
+- POST   /api/files/upload                - Upload new file
+
+================================================================================
+6. FRONTEND COMPONENTS
+================================================================================
+
+MAIN COMPONENTS:
+- App.tsx                    - Root component with routing
+- AuthProvider               - Authentication context and state
+- ChatProvider               - Chat state management
+- NotificationProvider       - Toast notifications
+
+AUTHENTICATION COMPONENTS:
+- AdminSetup.tsx             - First-time admin setup
+- Login.tsx                  - User login form
+- Register.tsx               - User registration with token
+
+CHAT COMPONENTS:
+- ChatContainer.tsx          - Main chat interface
+- ChatInput.tsx              - Message input with file upload
+- ChatMessage.tsx            - Individual message display
+- ThinkingBlock.tsx          - AI reasoning display
+- Sidebar.tsx                - Conversation list and navigation
+
+UTILITY COMPONENTS:
+- Settings.tsx               - Model and temperature settings
+- FileManager.tsx            - File management interface
+- FileUpload.tsx             - File upload handler
+- TokenManagement.tsx        - Admin token management
+- Toast.tsx                  - Notification system
+- ConfirmDialog.tsx          - Confirmation dialogs
+
+================================================================================
+7. TECHNICAL SPECIFICATIONS
+================================================================================
+
+7.1 FRONTEND DEPENDENCIES
+------------------------------------
+Core:
+- react: ^18.2.0
+- react-dom: ^18.2.0
+- typescript: ^5.2.2
+- vite: ^7.2.2
+
+UI & Rendering:
+- lucide-react: ^0.294.0 (icons)
+- marked: ^17.0.1 (markdown parsing)
+- react-markdown: ^9.0.1 (markdown rendering)
+- react-syntax-highlighter: ^15.5.0 (code highlighting)
+- rehype-raw: ^7.0.0 (HTML in markdown)
+- remark-gfm: ^4.0.0 (GitHub Flavored Markdown)
+
+Export & File Handling:
+- docx: ^9.5.1 (Word document export)
+- file-saver: ^2.0.5 (file download)
+- html2canvas: ^1.4.1 (screenshot capture)
+- jspdf: ^3.0.4 (PDF export)
+
+Development:
+- @vitejs/plugin-react: ^4.2.1
+- eslint: ^8.55.0
+- @typescript-eslint/eslint-plugin: ^6.14.0
+- @typescript-eslint/parser: ^6.14.0
+
+7.2 BACKEND DEPENDENCIES
+------------------------------------
+Core Framework:
+- flask: 3.0.0
+- flask-cors: 4.0.0
+- python-dotenv: 1.0.0
+
+AI/LLM Integration:
+- ollama: >=0.6.0
+- langchain: >=0.1.0
+- langchain-ollama: >=0.1.0
+
+File Processing:
+- PyPDF2: 3.0.1 (basic PDF processing)
+- PyMuPDF: 1.23.8 (advanced PDF with images)
+- python-docx: 1.1.0 (Word documents)
+- openpyxl: 3.1.2 (Excel spreadsheets)
+- python-pptx: 0.6.23 (PowerPoint presentations)
+- pandas: 2.1.4 (CSV and data processing)
+
+Web Search:
+- ddgs: >=9.9.1 (DuckDuckGo search)
+
+7.3 SYSTEM REQUIREMENTS
+------------------------------------
+- Python: 3.8 or higher
+- Node.js: 16 or higher
+- Ollama: Latest version (for local AI models)
+- Operating System: Linux, macOS, or Windows
+- RAM: Minimum 8GB (16GB recommended for larger models)
+- Storage: 10GB+ for AI models
+
+7.4 CONFIGURATION
+------------------------------------
+Backend (Flask):
+- Host: 0.0.0.0 (configurable)
+- Port: 5000 (default)
+- Session Lifetime: 30 days
+- Secret Key: Environment variable or default
+- Database: SQLite (chatapp.db)
+- File Storage: backend/user_files/
+
+Frontend (Vite):
+- Host: 0.0.0.0
+- Port: 5173 (default)
+- Proxy: /api -> http://localhost:5000
+- Build Output: frontend/dist/
+
+Ollama:
+- Host: http://localhost:11434
+- Default Model: gpt-oss:latest
+- Image Model: gemma3:4b
+
+================================================================================
+8. SECURITY FEATURES
+================================================================================
+
+AUTHENTICATION:
+- Password hashing with SHA-256 and salt
+- Session-based authentication with secure cookies
+- Token-based registration system
+- Hardcoded shared authentication token
+- 30-day session persistence
+- HTTP-only cookies (CSRF protection)
+
+DATA ISOLATION:
+- User-specific conversation storage
+- User-specific file storage
+- Database-level user isolation
+- File path validation and sanitization
+- Admin-only endpoints protected
+
+FILE SECURITY:
+- File type validation
+- File size limits
+- Secure file storage with unique filenames
+- Hash-based duplicate detection
+- User-specific file directories
+
+================================================================================
+9. USER INTERFACE FEATURES
+================================================================================
+
+DESIGN:
+- Modern gradient-based design (purple/blue theme)
+- Dark/Light theme toggle
+- Responsive layout (mobile-friendly)
+- Smooth animations and transitions
+- Loading states and progress indicators
+
+CHAT INTERFACE:
+- Right-aligned user messages
+- Left-aligned AI responses
+- Markdown rendering with code blocks
+- Syntax highlighting for code
+- Copy message functionality
+- Message timestamps
+- Thinking blocks for AI reasoning
+
+SETTINGS:
+- Model selection dropdown
+- Temperature slider (0.1 - 2.0)
+- Web search toggle
+- Theme toggle (dark/light)
+- Admin token management (admin only)
+
+FILE MANAGER:
+- Grid/List view of files
+- File upload with drag-and-drop
+- File preview for images
+- Download files
+- Delete files with confirmation
+- File metadata display
+
+NOTIFICATIONS:
+- Toast notifications for actions
+- Success/Error/Info messages
+- Auto-dismiss after 3 seconds
+- Positioned at top-right
+
+================================================================================
+10. DEPLOYMENT SPECIFICATIONS
+================================================================================
+
+DEVELOPMENT MODE:
+Backend:
+  cd backend
+  python3 app.py
+
+Frontend:
+  cd frontend
+  npm run dev
+
+Access: http://localhost:5173
+
+PRODUCTION BUILD:
+Frontend:
+  cd frontend
+  npm run build
+  # Output: frontend/dist/
+
+Backend:
+  - Use production WSGI server (gunicorn, waitress)
+  - Set environment variables:
+    * SECRET_KEY (strong random key)
+    * SESSION_COOKIE_SECURE=True (with HTTPS)
+  - Configure reverse proxy (nginx, Apache)
+  - Enable HTTPS/SSL
+
+OLLAMA SETUP:
+1. Install Ollama: https://ollama.ai
+2. Pull required models:
+   ollama pull gpt-oss:latest
+   ollama pull gemma3:4b
+3. Verify: ollama list
+
+DATABASE INITIALIZATION:
+- Database auto-created on first run
+- Location: backend/chatapp.db
+- Backup recommended before updates
+
+================================================================================
+11. FEATURE HIGHLIGHTS
+================================================================================
+
+✅ Multi-user support with authentication
+✅ Real-time streaming AI responses
+✅ Advanced PDF processing with image descriptions
+✅ Support for 20+ file formats
+✅ Web search integration
+✅ Persistent conversation history
+✅ File management system
+✅ Admin panel for user management
+✅ Temperature control for AI responses
+✅ Dark/Light theme support
+✅ Export conversations (PDF, Word, HTML)
+✅ Markdown and code syntax highlighting
+✅ Responsive mobile-friendly design
+✅ User data isolation and security
+✅ Duplicate file detection
+✅ Image preview capabilities
+
+================================================================================
+12. TESTING & VERIFICATION
+================================================================================
+
+AVAILABLE TEST SCRIPTS:
+- backend/test_gemma3_pdf.py          - PDF image processing
+- backend/test_user_isolation.py      - User data isolation
+- backend/test_auth_api.py            - Authentication system
+- backend/test_duplicate_detection.py - File duplicate detection
+- backend/test_ollama.py              - Ollama connection
+- backend/test_hardcoded_token.py     - Token authentication
+
+MANUAL TESTING:
+1. Authentication flow (setup, register, login)
+2. Chat functionality (streaming, models, temperature)
+3. File upload and processing
+4. Conversation management (create, edit, delete)
+5. File manager (upload, download, delete)
+6. Web search integration
+7. Theme switching
+8. Export functionality
+
+================================================================================
+13. KNOWN LIMITATIONS & CONSIDERATIONS
+================================================================================
+
+- Requires local Ollama installation (not cloud-based)
+- SQLite database (not suitable for high-concurrency production)
+- File storage on local filesystem (not cloud storage)
+- Shared authentication token (all users use same token)
+- No email verification or password recovery
+- No rate limiting implemented
+- No file size limits enforced at application level
+- Session storage on filesystem (not distributed)
+
+================================================================================
+14. FUTURE ENHANCEMENT POSSIBILITIES
+================================================================================
+
+- Cloud-based AI model support (OpenAI, Anthropic, etc.)
+- PostgreSQL/MySQL database support
+- Cloud file storage (S3, Azure Blob, etc.)
+- Email notifications and verification
+- Password recovery system
+- Rate limiting and API throttling
+- User profile management
+- Conversation sharing
+- Real-time collaboration
+- Mobile app (React Native)
+- Voice input/output
+- Multi-language support
+- Advanced analytics dashboard
+
+================================================================================
+END OF SPECIFICATION
+================================================================================
+
+Document Generated: 2025-11-26
+Application: ChatApp v1.0
+Type: Technical Specification
+Purpose: Complete application feature and architecture documentation
+
+

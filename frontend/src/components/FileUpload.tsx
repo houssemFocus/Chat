@@ -1,0 +1,259 @@
+import React, { useRef, useState, useImperativeHandle, forwardRef } from 'react';
+import { Paperclip, X, FileText, Loader2, Image } from 'lucide-react';
+import { FileAttachment } from '../types';
+import { useChat } from '../contexts/ChatContext';
+
+interface FileUploadProps {
+  onFilesProcessed: (files: FileAttachment[]) => void;
+  disabled?: boolean;
+}
+
+export interface FileUploadRef {
+  clearFiles: () => void;
+}
+
+export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled }, ref) => {
+  const { settings } = useChat();
+  const [uploadedFiles, setUploadedFiles] = useState<FileAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Expose clearFiles method to parent component
+  useImperativeHandle(ref, () => ({
+    clearFiles: () => {
+      setUploadedFiles([]);
+      setError(null);
+      setUploadStatus(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      onFilesProcessed([]);
+    }
+  }));
+
+  const SUPPORTED_DOCUMENT_TYPES = [
+    '.pdf', '.txt', '.docx', '.doc', '.xlsx', '.xls',
+    '.pptx', '.ppt', '.csv'
+  ];
+
+  const SUPPORTED_IMAGE_TYPES = [
+    '.jpg', '.jpeg', '.png', '.gif', '.webp'
+  ];
+
+  const SUPPORTED_TYPES = [...SUPPORTED_DOCUMENT_TYPES, ...SUPPORTED_IMAGE_TYPES];
+
+  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+  const isImageFile = (filename: string): boolean => {
+    const fileExt = '.' + filename.split('.').pop()?.toLowerCase();
+    return SUPPORTED_IMAGE_TYPES.includes(fileExt);
+  };
+
+  const getMimeType = (filename: string): string => {
+    const ext = filename.split('.').pop()?.toLowerCase();
+    const mimeTypes: { [key: string]: string } = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'gif': 'image/gif',
+      'webp': 'image/webp'
+    };
+    return mimeTypes[ext || ''] || 'application/octet-stream';
+  };
+
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        // Remove the data URL prefix (e.g., "data:image/png;base64,")
+        const base64 = result.split(',')[1];
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    setError(null);
+    setUploadStatus(null);
+    setUploading(true);
+
+    const newFiles: FileAttachment[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      // Validate file size
+      if (file.size > MAX_FILE_SIZE) {
+        setError(`File "${file.name}" exceeds maximum size of 10MB`);
+        continue;
+      }
+
+      // Validate file type
+      const fileExt = '.' + file.name.split('.').pop()?.toLowerCase();
+      if (!SUPPORTED_TYPES.includes(fileExt)) {
+        setError(`File type "${fileExt}" is not supported`);
+        continue;
+      }
+
+      try {
+        // Check if it's an image file
+        if (isImageFile(file.name)) {
+          setUploadStatus(`Processing image: ${file.name}...`);
+
+          // Process image locally - convert to base64
+          const base64Data = await fileToBase64(file);
+          const mimeType = getMimeType(file.name);
+
+          newFiles.push({
+            filename: file.name,
+            text: '', // No text content for images
+            size: file.size,
+            type: mimeType,
+            isImage: true,
+            imageData: base64Data,
+            mimeType: mimeType,
+          });
+        } else {
+          // Show analyzing message for PDFs
+          if (fileExt === '.pdf') {
+            setUploadStatus(`Analyzing PDF: ${file.name}...`);
+          } else {
+            setUploadStatus(`Processing document: ${file.name}...`);
+          }
+
+          // Upload document file to backend for text extraction
+          const formData = new FormData();
+          formData.append('file', file);
+
+          // Pass the current model for PDF image descriptions
+          if (settings.model) {
+            formData.append('model', settings.model);
+          }
+
+          const response = await fetch('/api/upload', {
+            method: 'POST',
+            body: formData,
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            // Convert file to base64 for raw binary storage
+            const base64Data = await fileToBase64(file);
+
+            newFiles.push({
+              filename: data.filename,
+              text: data.text, // Extracted text for AI context
+              size: data.size,
+              type: data.type,
+              isImage: false,
+              fileData: base64Data, // Raw binary file data
+              mimeType: file.type,
+            });
+          } else {
+            setError(data.error || 'Failed to process file');
+          }
+        }
+      } catch (err) {
+        setError(`Error uploading "${file.name}": ${err instanceof Error ? err.message : 'Unknown error'}`);
+      }
+    }
+
+    setUploading(false);
+    setUploadStatus(null);
+
+    if (newFiles.length > 0) {
+      const allFiles = [...uploadedFiles, ...newFiles];
+      setUploadedFiles(allFiles);
+      onFilesProcessed(allFiles);
+    }
+
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveFile = (index: number) => {
+    const newFiles = uploadedFiles.filter((_, i) => i !== index);
+    setUploadedFiles(newFiles);
+    onFilesProcessed(newFiles);
+  };
+
+  const handleButtonClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  };
+
+  return (
+    <div className="file-upload-container">
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept={SUPPORTED_TYPES.join(',')}
+        onChange={handleFileSelect}
+        style={{ display: 'none' }}
+        disabled={disabled || uploading}
+      />
+      
+      <button
+        type="button"
+        className="file-upload-button"
+        onClick={handleButtonClick}
+        disabled={disabled || uploading}
+        title="Attach files"
+      >
+        {uploading ? <Loader2 size={20} className="spinning" /> : <Paperclip size={20} />}
+      </button>
+
+      {uploadedFiles.length > 0 && (
+        <div className="uploaded-files-list">
+          {uploadedFiles.map((file, index) => (
+            <div key={index} className="file-chip">
+              {file.isImage ? <Image size={14} /> : <FileText size={14} />}
+              <span className="file-chip-name">{file.filename}</span>
+              <span className="file-chip-size">({formatFileSize(file.size)})</span>
+              <button
+                type="button"
+                className="file-chip-remove"
+                onClick={() => handleRemoveFile(index)}
+                disabled={disabled}
+                title="Remove file"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {uploadStatus && (
+        <div className="file-upload-status">
+          <Loader2 size={14} className="spinning" />
+          <span>{uploadStatus}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="file-upload-error">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+});
+

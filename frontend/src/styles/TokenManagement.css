@@ -1,0 +1,297 @@
+/* Token Management Styles */
+
+.token-management {
+  padding: 24px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.token-management-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
+.token-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--border-color);
+}
+
+.token-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.token-header-left svg {
+  color: var(--accent-primary);
+}
+
+.token-header h2 {
+  margin: 0;
+  font-size: 24px;
+  color: var(--text-primary);
+}
+
+.token-header p {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.create-token-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: var(--accent-primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.create-token-button:hover {
+  background: var(--accent-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.token-error {
+  background: var(--error-bg);
+  color: var(--error-text);
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-left: 4px solid var(--error-text);
+}
+
+.token-error button {
+  background: none;
+  border: none;
+  color: var(--error-text);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0 8px;
+}
+
+.token-filters {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+}
+
+.filter-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.filter-checkbox input[type="checkbox"] {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+}
+
+.token-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.token-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.token-empty {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.token-empty svg {
+  color: var(--text-tertiary);
+  margin-bottom: 16px;
+}
+
+.token-empty h3 {
+  margin: 0 0 8px 0;
+  color: var(--text-primary);
+  font-size: 18px;
+}
+
+.token-empty p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.token-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  border-left: 4px solid var(--accent-primary);
+  transition: all 0.2s;
+}
+
+.token-item.used {
+  border-left-color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+.token-item:hover {
+  background: var(--bg-hover);
+}
+
+.token-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.token-value {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.token-value code {
+  font-family: 'Courier New', monospace;
+  font-size: 14px;
+  background: var(--bg-secondary);
+  padding: 6px 12px;
+  border-radius: 4px;
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.copy-button {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+}
+
+.copy-button:hover {
+  background: var(--bg-secondary);
+  color: var(--accent-primary);
+}
+
+.token-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.token-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.used-badge {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.token-item .delete-button {
+  background: none !important;
+  border: none !important;
+  color: #ef4444 !important;
+  cursor: pointer !important;
+  padding: 8px !important;
+  border-radius: 4px !important;
+  transition: all 0.2s !important;
+  display: flex !important;
+  align-items: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.token-item .delete-button svg {
+  color: #ef4444 !important;
+  stroke: #ef4444 !important;
+  fill: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.token-item .delete-button:hover {
+  background: #dc2626 !important;
+  color: white !important;
+}
+
+.token-item .delete-button:hover svg {
+  color: white !important;
+  stroke: white !important;
+  fill: none !important;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .token-management {
+    padding: 16px;
+  }
+
+  .token-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .create-token-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .token-filters {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .token-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .delete-button {
+    align-self: flex-end;
+  }
+}
+
