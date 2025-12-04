@@ -4,7 +4,7 @@
 # This script adds a custom domain name to your hosts file
 
 CUSTOM_DOMAIN="ChatApp.focus"
-IP_ADDRESS="172.26.33.18"
+IP_ADDRESS="197.13.2.177"
 HOSTS_FILE="/etc/hosts"
 
 echo "🌐 ChatApp Custom Domain Setup"

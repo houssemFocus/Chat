@@ -4,7 +4,7 @@
 # Run this on your server computer
 
 DOMAIN="ChatApp.focus"
-IP="172.26.33.18"
+IP="197.13.2.177"
 
 echo "🚀 Setting up ChatApp.focus..."
 echo ""
