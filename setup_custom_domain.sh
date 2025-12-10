@@ -4,8 +4,11 @@
 # This script adds a custom domain name to your hosts file
 
 CUSTOM_DOMAIN="ChatApp.focus"
-IP_ADDRESS="197.13.2.177"
+# Auto-detect IP address (gets the first non-localhost IP)
+IP_ADDRESS=$(hostname -I | awk '{print $1}')
 HOSTS_FILE="/etc/hosts"
+
+echo "📍 Detected IP: $IP_ADDRESS"
 
 echo "🌐 ChatApp Custom Domain Setup"
 echo "================================"

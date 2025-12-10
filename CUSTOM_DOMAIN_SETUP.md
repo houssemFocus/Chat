@@ -4,8 +4,10 @@ Access your ChatApp with a friendly domain name instead of an IP address - **fro
 
 ## 🎯 What This Does
 
-**Before:** `http://172.26.33.18:5173`
+**Before:** `http://<YOUR_IP>:5173`
 **After:** `http://ChatApp.focus:5173`
+
+> **Find your IP:** Run `hostname -I` on Linux/Mac to get your network IP.
 
 Works on **ALL devices** on your local network (phones, tablets, other computers)!
 
@@ -19,7 +21,7 @@ Run the setup script on the computer running the ChatApp server:
 
 This will:
 1. Add `ChatApp.focus` to your `/etc/hosts` file
-2. Map it to your network IP `172.26.33.18`
+2. Auto-detect and map it to your network IP
 
 ## 📝 Manual Setup - Server (If Automatic Fails)
 
@@ -30,9 +32,9 @@ If the script doesn't work, add the domain manually on your server computer:
    sudo nano /etc/hosts
    ```
 
-2. **Add this line at the end:**
+2. **Add this line at the end:** (replace `<YOUR_IP>` with your actual IP from `hostname -I`)
    ```
-   172.26.33.18    ChatApp.focus
+   <YOUR_IP>    ChatApp.focus
    ```
 
 3. **Save and exit:**
@@ -51,9 +53,9 @@ To access `http://ChatApp.focus:5173` from **other devices** (phones, tablets, o
    sudo nano /etc/hosts
    ```
 
-2. **Add this line:**
+2. **Add this line:** (use the server's IP address)
    ```
-   172.26.33.18    ChatApp.focus
+   <SERVER_IP>    ChatApp.focus
    ```
 
 3. **Save and exit** (Ctrl+O, Enter, Ctrl+X)
@@ -69,9 +71,9 @@ To access `http://ChatApp.focus:5173` from **other devices** (phones, tablets, o
    - Navigate to: `C:\Windows\System32\drivers\etc\hosts`
    - Change file type to "All Files" to see it
 
-3. **Add this line at the end:**
+3. **Add this line at the end:** (use the server's IP address)
    ```
-   172.26.33.18    ChatApp.focus
+   <SERVER_IP>    ChatApp.focus
    ```
 
 4. **Save the file**
@@ -80,15 +82,15 @@ To access `http://ChatApp.focus:5173` from **other devices** (phones, tablets, o
 
 **Option 1: Using a Hosts Editor App (Requires Root)**
 1. Install "Hosts Editor" from Play Store
-2. Add entry: `172.26.33.18    ChatApp.focus`
+2. Add entry: `<SERVER_IP>    ChatApp.focus`
 
 **Option 2: Without Root - Use IP Address**
-- Just use `http://172.26.33.18:5173` on Android devices
+- Just use `http://<SERVER_IP>:5173` on Android devices
 
 ### For iOS Devices (iPhone/iPad):
 
 **Without Jailbreak - Use IP Address**
-- Just use `http://172.26.33.18:5173` on iOS devices
+- Just use `http://<SERVER_IP>:5173` on iOS devices
 
 **Note:** For mobile devices, it's often easier to just use the IP address unless you have root/jailbreak access.
 
@@ -128,7 +130,7 @@ server: {
 ### 2. System Hosts File (`/etc/hosts`)
 Added domain mapping on each device:
 ```
-172.26.33.18    ChatApp.focus
+<YOUR_IP>    ChatApp.focus
 ```
 
 ## 🎨 Want a Different Domain Name?
@@ -136,7 +138,7 @@ Added domain mapping on each device:
 You can use any name you want! Just update the hosts file on each device:
 
 ```
-172.26.33.18    YourCustomName.anything
+<YOUR_IP>    YourCustomName.anything
 ```
 
 Examples:
@@ -155,7 +157,7 @@ The Vite server is configured to accept any hostname, so you only need to update
    ```bash
    cat /etc/hosts | grep ChatApp
    ```
-   Should show: `172.26.33.18    ChatApp.focus`
+   Should show: `<YOUR_IP>    ChatApp.focus`
 
 2. **Restart dev server:**
    Make sure you restarted Vite after making changes
@@ -164,9 +166,9 @@ The Vite server is configured to accept any hostname, so you only need to update
    - Press `Ctrl + Shift + R` to hard refresh
 
 4. **Check IP address:**
-   Make sure `172.26.33.18` is still your current network IP:
+   Verify your current network IP:
    ```bash
-   ip addr show
+   hostname -I
    ```
 
 5. **Check firewall:**
@@ -185,7 +187,7 @@ http://ChatApp.focus:5173
 ### Can't access from other devices?
 
 1. **Check if server is accessible via IP first:**
-   - Try `http://172.26.33.18:5173` from the other device
+   - Try `http://<SERVER_IP>:5173` from the other device
    - If this doesn't work, it's a network/firewall issue, not a domain issue
 
 2. **Make sure you added the hosts entry on the OTHER device:**
@@ -199,7 +201,7 @@ http://ChatApp.focus:5173
 ## 🎉 Enjoy Your Custom Domain!
 
 Now you can share a friendly URL with others on your network:
-- **Before:** "Go to http://172.26.33.18:5173"
+- **Before:** "Go to http://<YOUR_IP>:5173"
 - **After:** "Go to http://ChatApp.focus:5173"
 
 Much easier to remember! 😄
@@ -208,8 +210,12 @@ Much easier to remember! 😄
 
 ### On Your Server Computer:
 ```bash
+# Get your IP first
+MY_IP=$(hostname -I | awk '{print $1}')
+echo "Your IP is: $MY_IP"
+
 # Add to /etc/hosts
-echo "172.26.33.18    ChatApp.focus" | sudo tee -a /etc/hosts
+echo "$MY_IP    ChatApp.focus" | sudo tee -a /etc/hosts
 
 # Restart dev server
 cd frontend
@@ -218,18 +224,18 @@ npm run dev
 
 ### On Other Linux/Mac Computers:
 ```bash
-# Add to /etc/hosts
-echo "172.26.33.18    ChatApp.focus" | sudo tee -a /etc/hosts
+# Add to /etc/hosts (use server's IP)
+echo "<SERVER_IP>    ChatApp.focus" | sudo tee -a /etc/hosts
 ```
 
 ### On Windows Computers:
 1. Run Notepad as Administrator
 2. Open `C:\Windows\System32\drivers\etc\hosts`
-3. Add: `172.26.33.18    ChatApp.focus`
+3. Add: `<SERVER_IP>    ChatApp.focus`
 4. Save
 
 ### On Mobile Devices:
-- **Easiest:** Just use `http://172.26.33.18:5173`
+- **Easiest:** Just use `http://<SERVER_IP>:5173`
 - **Advanced:** Use a hosts editor app (requires root/jailbreak)
 
 ### Access the App:

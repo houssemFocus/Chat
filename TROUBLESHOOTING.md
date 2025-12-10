@@ -86,7 +86,7 @@ python3 test_ollama.py
 
 ## After Ollama is Restarted
 
-1. **Refresh your browser** at `http://192.168.10.2:5173` or `http://localhost:5173`
+1. **Refresh your browser** at `http://localhost:5173` or your network IP
 2. **Try sending a message** in the chat
 3. **It should work!** 🎉
 
@@ -150,7 +150,7 @@ npm run dev
 
 ### Access the App
 - Local: `http://localhost:5173`
-- Network: `http://192.168.10.2:5173`
+- Network: `http://<your-ip>:5173` (run `hostname -I` to get your IP)
 
 ## Need More Help?
 

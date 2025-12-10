@@ -146,6 +146,21 @@ def init_database():
             )
         ''')
 
+        # Shared conversations table for sharing via links
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS shared_conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                share_token TEXT UNIQUE NOT NULL,
+                conversation_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP,
+                is_active BOOLEAN DEFAULT 1,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
         conn.commit()
 
 
@@ -707,6 +722,149 @@ class FileDatabase:
                 return file_path if cursor.rowcount > 0 else None
         except Exception as e:
             print(f"Error deleting file: {str(e)}")
+            return None
+
+
+class SharedConversationDatabase:
+    """Database operations for sharing conversations."""
+
+    @staticmethod
+    def create_share(conversation_id: str, user_id: int, expires_in_days: int = None) -> Optional[str]:
+        """Create a share link for a conversation. Returns the share token."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+
+                # Verify the conversation belongs to the user
+                cursor.execute('''
+                    SELECT id FROM conversations WHERE id = ? AND user_id = ?
+                ''', (conversation_id, user_id))
+
+                if not cursor.fetchone():
+                    return None
+
+                # Check if a share already exists for this conversation
+                cursor.execute('''
+                    SELECT share_token FROM shared_conversations
+                    WHERE conversation_id = ? AND user_id = ? AND is_active = 1
+                ''', (conversation_id, user_id))
+
+                existing = cursor.fetchone()
+                if existing:
+                    return existing['share_token']
+
+                # Generate a unique share token
+                share_token = secrets.token_urlsafe(16)
+
+                # Calculate expiration if specified
+                expires_at = None
+                if expires_in_days:
+                    expires_at = datetime.now() + timedelta(days=expires_in_days)
+
+                cursor.execute('''
+                    INSERT INTO shared_conversations (share_token, conversation_id, user_id, expires_at)
+                    VALUES (?, ?, ?, ?)
+                ''', (share_token, conversation_id, user_id, expires_at))
+
+                conn.commit()
+                return share_token
+        except Exception as e:
+            print(f"Error creating share: {str(e)}")
+            return None
+
+    @staticmethod
+    def get_shared_conversation(share_token: str) -> Optional[Dict[str, Any]]:
+        """Get a shared conversation by its token. Returns the conversation with messages."""
+        from datetime import datetime as dt
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+
+                # Get the share record
+                cursor.execute('''
+                    SELECT sc.*, c.title, u.username
+                    FROM shared_conversations sc
+                    JOIN conversations c ON sc.conversation_id = c.id
+                    JOIN users u ON sc.user_id = u.id
+                    WHERE sc.share_token = ? AND sc.is_active = 1
+                ''', (share_token,))
+
+                share = cursor.fetchone()
+                if not share:
+                    return None
+
+                # Check expiration
+                if share['expires_at']:
+                    expires_at = dt.fromisoformat(share['expires_at'].replace(' ', 'T'))
+                    if expires_at < dt.now():
+                        return None
+
+                # Get messages
+                cursor.execute('''
+                    SELECT id, role, content, timestamp, display_content, thinking
+                    FROM messages
+                    WHERE conversation_id = ?
+                    ORDER BY timestamp ASC
+                ''', (share['conversation_id'],))
+
+                messages = []
+                for row in cursor.fetchall():
+                    msg = dict(row)
+                    # Only include displayContent if it has a value
+                    display_content = msg.pop('display_content', None)
+                    if display_content:
+                        msg['displayContent'] = display_content
+                    messages.append(msg)
+
+                print(f"DEBUG: Found {len(messages)} messages for conversation {share['conversation_id']}")
+                for msg in messages:
+                    print(f"DEBUG: Message role={msg['role']}, content_preview={msg['content'][:50] if msg['content'] else 'empty'}...")
+
+                return {
+                    'id': share['conversation_id'],
+                    'title': share['title'],
+                    'sharedBy': share['username'],
+                    'messages': messages,
+                    'createdAt': share['created_at'],
+                }
+        except Exception as e:
+            print(f"Error getting shared conversation: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            return None
+
+    @staticmethod
+    def revoke_share(conversation_id: str, user_id: int) -> bool:
+        """Revoke sharing for a conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE shared_conversations
+                    SET is_active = 0
+                    WHERE conversation_id = ? AND user_id = ?
+                ''', (conversation_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error revoking share: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_share_token(conversation_id: str, user_id: int) -> Optional[str]:
+        """Get the active share token for a conversation if it exists."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT share_token FROM shared_conversations
+                    WHERE conversation_id = ? AND user_id = ? AND is_active = 1
+                ''', (conversation_id, user_id))
+
+                row = cursor.fetchone()
+                return row['share_token'] if row else None
+        except Exception as e:
+            print(f"Error getting share token: {str(e)}")
             return None
 
 

@@ -4,9 +4,11 @@
 # Run this on your server computer
 
 DOMAIN="ChatApp.focus"
-IP="197.13.2.177"
+# Auto-detect IP address (gets the first non-localhost IP)
+IP=$(hostname -I | awk '{print $1}')
 
 echo "🚀 Setting up ChatApp.focus..."
+echo "📍 Detected IP: $IP"
 echo ""
 
 # Add to hosts file

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider } from './contexts/ChatContext';
 import { NotificationProvider } from './contexts/NotificationContext';
@@ -9,7 +9,24 @@ import { FileManager } from './components/FileManager';
 import { Login } from './components/Login';
 import { Register } from './components/Register';
 import { AdminSetup } from './components/AdminSetup';
+import { SharedConversation } from './components/SharedConversation';
 import './styles/App.css';
+
+// Simple router to check if we're on a shared conversation page
+function useRouter() {
+  const [path, setPath] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const handlePopState = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const isSharedPage = path.startsWith('/shared/');
+  const shareToken = isSharedPage ? path.split('/shared/')[1] : null;
+
+  return { path, isSharedPage, shareToken };
+}
 
 function AppContent() {
   const { isAuthenticated, isLoading, setupRequired, user } = useAuth();
@@ -70,6 +87,18 @@ function AppContent() {
 }
 
 function App() {
+  const { isSharedPage, shareToken } = useRouter();
+
+  // If on shared page, render without AuthProvider (no auth required)
+  if (isSharedPage && shareToken) {
+    return (
+      <NotificationProvider>
+        <SharedConversation shareToken={shareToken} />
+      </NotificationProvider>
+    );
+  }
+
+  // Normal app with authentication
   return (
     <AuthProvider>
       <AppContent />

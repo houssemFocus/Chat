@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Trash2, Clock } from 'lucide-react';
+import { Trash2, Clock, Share2 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
@@ -8,10 +8,12 @@ import { Message, FileAttachment, Model } from '../types';
 import { ToastContainer, ToastType } from './Toast';
 import { isMultimodalModel, getDefaultMultimodalModel } from '../utils/modelInfo';
 import { useNotification } from '../contexts/NotificationContext';
+import { useAuth } from '../contexts/AuthContext';
 
 export const ChatContainer: React.FC = () => {
   const { currentConversation, addMessages, updateMessageById, saveCompletedMessage, clearCurrentConversation, settings, updateSettings, toggleTemporaryMode } = useChat();
-  const { confirm } = useNotification();
+  const { confirm, success, error } = useNotification();
+  const { authToken } = useAuth();
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -353,6 +355,68 @@ export const ChatContainer: React.FC = () => {
     }
   };
 
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    // Try using the Clipboard API first
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall through to fallback
+      }
+    }
+
+    // Fallback: create a temporary textarea
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const result = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return result;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleShare = async () => {
+    if (!currentConversation) return;
+
+    try {
+      const response = await fetch(`/api/conversations/${currentConversation.id}/share`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        const shareUrl = `${window.location.origin}${data.shareUrl}`;
+        const copied = await copyToClipboard(shareUrl);
+        if (copied) {
+          success('Share link copied to clipboard!');
+        } else {
+          // If copy failed, show the URL in the message
+          success(`Share link: ${shareUrl}`);
+        }
+      } else {
+        error(data.error || 'Failed to share conversation');
+      }
+    } catch (err) {
+      console.error('Error sharing conversation:', err);
+      error('Failed to share conversation');
+    }
+  };
+
   if (!currentConversation) {
     return (
       <div className="chat-container">
@@ -379,6 +443,15 @@ export const ChatContainer: React.FC = () => {
             >
               <Clock size={18} />
               <span>{currentConversation.isTemporary ? 'Temporary' : 'Saved'}</span>
+            </button>
+            <button
+              className="share-header-button"
+              onClick={handleShare}
+              title="Share conversation"
+              disabled={currentConversation.messages.length === 0}
+            >
+              <Share2 size={18} />
+              <span>Share</span>
             </button>
             <button
               className="clear-button"

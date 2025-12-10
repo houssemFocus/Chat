@@ -8,7 +8,7 @@ import ollama
 from file_processors import FileProcessor
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from database import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase
+from database import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase, SharedConversationDatabase
 from auth_middleware import require_auth, require_admin, get_current_user, set_user_session, clear_user_session
 from file_storage import FileStorage
 from web_search import WebSearchTool
@@ -566,19 +566,45 @@ def chat_stream():
                 # Initialize ChatOllama with streaming
                 # Enable reasoning extraction for models that support it
                 # When reasoning=True, thinking is captured in additional_kwargs['reasoning_content']
-                llm = ChatOllama(
-                    model=model,
-                    base_url=DEFAULT_BASE_URL,
-                    temperature=temperature,
-                    reasoning=True,  # Extract thinking/reasoning blocks
-                )
+                # Some models (like Gemma) don't support reasoning, so we'll retry without it if needed
+                reasoning_enabled = True
+
+                def create_llm(with_reasoning=True):
+                    return ChatOllama(
+                        model=model,
+                        base_url=DEFAULT_BASE_URL,
+                        temperature=temperature,
+                        reasoning=with_reasoning,  # Extract thinking/reasoning blocks
+                    )
+
+                llm = create_llm(with_reasoning=True)
 
                 # Stream the response
                 chunk_count = 0
                 print("=== DEBUG: Starting to stream response ===")
-                print(f"DEBUG: Model: {model}, Reasoning enabled: True")
+                print(f"DEBUG: Model: {model}, Reasoning enabled: {reasoning_enabled}")
 
-                for chunk in llm.stream(langchain_messages):
+                # Try to stream with reasoning, retry without if model doesn't support it
+                try:
+                    stream_iterator = llm.stream(langchain_messages)
+                    # Try to get the first chunk to detect if reasoning is supported
+                    first_chunk = next(stream_iterator)
+                    # If we got here, reasoning is supported (or at least didn't error)
+                    # Process the first chunk and then continue with the rest
+                    from itertools import chain
+                    full_stream = chain([first_chunk], stream_iterator)
+                except Exception as reasoning_error:
+                    error_msg = str(reasoning_error).lower()
+                    if "does not support thinking" in error_msg or "does not support reasoning" in error_msg:
+                        print(f"DEBUG: Model {model} does not support reasoning, retrying without it...")
+                        reasoning_enabled = False
+                        llm = create_llm(with_reasoning=False)
+                        full_stream = llm.stream(langchain_messages)
+                    else:
+                        # Re-raise if it's a different error
+                        raise reasoning_error
+
+                for chunk in full_stream:
                     chunk_count += 1
 
                     # DEBUG: Print full chunk structure
@@ -848,6 +874,74 @@ def delete_conversation(conversation_id):
             return jsonify({"error": "Conversation not found"}), 404
     except Exception as e:
         print(f"Error deleting conversation: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+# ============================================================================
+# CONVERSATION SHARING ENDPOINTS
+# ============================================================================
+
+@app.route('/api/conversations/<conversation_id>/share', methods=['POST'])
+@require_auth
+def share_conversation(conversation_id):
+    """Create a share link for a conversation."""
+    try:
+        user = get_current_user()
+
+        share_token = SharedConversationDatabase.create_share(conversation_id, user['id'])
+
+        if not share_token:
+            return jsonify({"error": "Conversation not found or you don't have permission to share it"}), 404
+
+        # Build the share URL (relative, frontend will make it absolute)
+        share_url = f"/shared/{share_token}"
+
+        return jsonify({
+            "success": True,
+            "shareToken": share_token,
+            "shareUrl": share_url
+        })
+    except Exception as e:
+        print(f"Error sharing conversation: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/conversations/<conversation_id>/share', methods=['DELETE'])
+@require_auth
+def revoke_share(conversation_id):
+    """Revoke sharing for a conversation."""
+    try:
+        user = get_current_user()
+
+        success = SharedConversationDatabase.revoke_share(conversation_id, user['id'])
+
+        return jsonify({"success": True, "revoked": success})
+    except Exception as e:
+        print(f"Error revoking share: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/shared/<share_token>', methods=['GET'])
+def get_shared_conversation(share_token):
+    """Get a shared conversation by its share token. No authentication required."""
+    try:
+        conversation = SharedConversationDatabase.get_shared_conversation(share_token)
+
+        if not conversation:
+            return jsonify({"error": "Shared conversation not found or has expired"}), 404
+
+        return jsonify({
+            "success": True,
+            "conversation": conversation
+        })
+    except Exception as e:
+        print(f"Error getting shared conversation: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500

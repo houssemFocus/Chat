@@ -558,9 +558,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
-  // Use displayContent for UI if available, otherwise use content
+  // Use displayContent for UI if available and non-empty, otherwise use content
   // This allows showing only user's text without file content in the UI
-  const contentToDisplay = message.displayContent !== undefined ? message.displayContent : message.content;
+  const contentToDisplay = message.displayContent ? message.displayContent : message.content;
 
   return (
     <div className={`message ${message.role} ${message.role === 'assistant' && !message.isStreaming ? 'streaming-complete' : ''}`}>

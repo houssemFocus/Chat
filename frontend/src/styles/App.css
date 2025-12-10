@@ -635,6 +635,37 @@ body {
   background-color: var(--accent-hover);
 }
 
+.share-header-button {
+  padding: 8px 12px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.share-header-button:hover {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: white;
+}
+
+.share-header-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.share-header-button:disabled:hover {
+  background-color: transparent;
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
 .clear-button {
   padding: 8px 12px;
   background-color: transparent;
@@ -2658,6 +2689,151 @@ button.delete-button:hover,
   background: var(--text-tertiary);
 }
 
+/* Conversation Actions (Share & Delete buttons) */
+.conversation-actions {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.conversation-item:hover .conversation-actions {
+  opacity: 1;
+}
+
+.share-button {
+  background: none !important;
+  border: none !important;
+  color: var(--text-tertiary) !important;
+  cursor: pointer !important;
+  padding: 4px !important;
+  border-radius: 4px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: opacity 0.2s, background-color 0.2s, color 0.2s !important;
+}
+
+.share-button svg {
+  color: var(--text-tertiary) !important;
+  stroke: currentColor !important;
+  fill: none !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.share-button:hover {
+  background-color: var(--primary-color) !important;
+  color: white !important;
+}
+
+.share-button:hover svg {
+  color: white !important;
+  stroke: white !important;
+}
+
+/* Shared Conversation Page */
+.shared-conversation-page {
+  height: 100vh;
+  max-height: 100vh;
+  background-color: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shared-loading,
+.shared-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 16px;
+  color: var(--text-primary);
+}
+
+.shared-error h2 {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shared-error p {
+  color: var(--text-secondary);
+}
+
+.shared-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.shared-header-content {
+  flex: 1;
+}
+
+.shared-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+}
+
+.shared-by {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  margin: 0;
+}
+
+.shared-home-link {
+  padding: 8px 16px;
+  background-color: var(--primary-color);
+  color: white;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 500;
+  transition: opacity 0.2s;
+}
+
+.shared-home-link:hover {
+  opacity: 0.9;
+}
+
+.shared-messages-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+  min-height: 0; /* Important for flex children to scroll properly */
+}
+
+.shared-messages {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px;
+  padding-bottom: 40px;
+}
+
+.shared-footer {
+  text-align: center;
+  padding: 16px;
+  background-color: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+
+.shared-footer p {
+  margin: 0;
+}
+
 /* Responsive Design */
 @media (max-width: 768px) {
   .sidebar {
@@ -2683,6 +2859,16 @@ button.delete-button:hover,
 
   .chat-input-wrapper {
     border-radius: 20px;
+  }
+
+  .shared-header {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+  }
+
+  .shared-messages {
+    padding: 16px;
   }
 }
 
