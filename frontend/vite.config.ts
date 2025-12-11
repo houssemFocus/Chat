@@ -5,9 +5,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
+    host: '127.0.0.1',  // Localhost only - access via Nginx HTTPS
     port: 5160,
-    // Disable host check to allow access from any device on the network
     strictPort: false,
     proxy: {
       '/api': {
