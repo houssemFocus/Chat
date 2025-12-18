@@ -50,3 +50,15 @@ dist-ssr/
 logs/
 *.log
 
+# Database
+*.db
+
+# SSL Certificates (sensitive)
+backend/certs/
+frontend/certs/
+*.pem
+*.pem.backup.*
+
+# User uploaded files
+backend/user_files/
+

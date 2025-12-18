@@ -1,18 +1,19 @@
 """
-Web Search Module using DuckDuckGo.
-Provides free web search functionality without requiring API keys.
+Web Search Module using Tavily.
+Provides high-quality web search functionality with AI-powered results.
 """
 
 from typing import List, Dict, Any, Optional
-try:
-    from ddgs import DDGS
-except ImportError:
-    from duckduckgo_search import DDGS
+from tavily import TavilyClient
+
+
+# Tavily API key
+TAVILY_API_KEY = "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"
 
 
 class WebSearchTool:
-    """Handles web search using DuckDuckGo search engine."""
-    
+    """Handles web search using Tavily search engine."""
+
     @staticmethod
     def search(
         query: str,
@@ -22,15 +23,15 @@ class WebSearchTool:
         timelimit: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Perform a web search using DuckDuckGo.
-        
+        Perform a web search using Tavily.
+
         Args:
             query: Search query string
             max_results: Maximum number of results to return (default: 5)
-            region: Region code (default: "wt-wt" for worldwide)
-            safesearch: Safe search setting - "on", "moderate", "off" (default: "moderate")
-            timelimit: Time limit for results - "d" (day), "w" (week), "m" (month), "y" (year)
-        
+            region: Region code (not used by Tavily, kept for API compatibility)
+            safesearch: Safe search setting (not used by Tavily, kept for API compatibility)
+            timelimit: Time limit for results (not used by Tavily, kept for API compatibility)
+
         Returns:
             Dictionary containing:
                 - success: Boolean indicating if search was successful
@@ -40,25 +41,22 @@ class WebSearchTool:
                 - error: Error message if search failed
         """
         try:
-            # Initialize DuckDuckGo search with timeout
-            ddgs = DDGS(timeout=10)
+            # Initialize Tavily client
+            client = TavilyClient(TAVILY_API_KEY)
 
-            # Perform text search - ddgs uses 'query' instead of 'keywords'
-            search_results = list(ddgs.text(
+            # Perform search
+            response = client.search(
                 query=query,
-                region=region,
-                safesearch=safesearch,
-                timelimit=timelimit,
                 max_results=max_results
-            ))
+            )
 
             # Format results
             formatted_results = []
-            for result in search_results:
+            for result in response.get('results', []):
                 formatted_results.append({
                     'title': result.get('title', ''),
-                    'url': result.get('href', '') or result.get('url', ''),
-                    'snippet': result.get('body', '') or result.get('snippet', '')
+                    'url': result.get('url', ''),
+                    'snippet': result.get('content', '')
                 })
 
             return {
@@ -74,8 +72,10 @@ class WebSearchTool:
             # Return a more user-friendly error message
             if "timeout" in error_msg.lower():
                 error_msg = "Search request timed out. Please try again."
-            elif "connection" in error_msg.lower() or "tls" in error_msg.lower():
+            elif "connection" in error_msg.lower():
                 error_msg = "Unable to connect to search service. Please check your internet connection."
+            elif "api" in error_msg.lower() or "key" in error_msg.lower():
+                error_msg = "Search API error. Please check API configuration."
 
             return {
                 'success': False,

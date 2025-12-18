@@ -44,7 +44,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
   const SUPPORTED_TYPES = [...SUPPORTED_DOCUMENT_TYPES, ...SUPPORTED_IMAGE_TYPES];
 
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+  const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
   const isImageFile = (filename: string): boolean => {
     const fileExt = '.' + filename.split('.').pop()?.toLowerCase();
@@ -92,7 +92,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
       // Validate file size
       if (file.size > MAX_FILE_SIZE) {
-        setError(`File "${file.name}" exceeds maximum size of 10MB`);
+        setError(`File "${file.name}" exceeds maximum size of 50MB`);
         continue;
       }
 
@@ -142,6 +142,23 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
             method: 'POST',
             body: formData,
           });
+
+          // Check if response is OK before parsing JSON
+          if (!response.ok) {
+            const contentType = response.headers.get('content-type');
+            if (contentType && contentType.includes('application/json')) {
+              const errorData = await response.json();
+              throw new Error(errorData.error || `Server error: ${response.status}`);
+            } else {
+              throw new Error(`Server error: ${response.status} ${response.statusText}`);
+            }
+          }
+
+          // Verify content type is JSON before parsing
+          const contentType = response.headers.get('content-type');
+          if (!contentType || !contentType.includes('application/json')) {
+            throw new Error('Server returned unexpected response format');
+          }
 
           const data = await response.json();
 

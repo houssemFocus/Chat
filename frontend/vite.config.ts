@@ -14,6 +14,22 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
         ws: true,
+        timeout: 300000, // 5 minute timeout for long PDF processing
+        // CRITICAL: Configure for SSE streaming without buffering
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes) => {
+            // Ensure streaming responses are not buffered
+            proxyRes.headers['X-Accel-Buffering'] = 'no';
+            proxyRes.headers['Cache-Control'] = 'no-cache';
+          });
+          proxy.on('error', (err, req, res) => {
+            console.error('Proxy error:', err);
+            if (res && !res.headersSent) {
+              res.writeHead(502, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Backend connection failed' }));
+            }
+          });
+        },
       },
     },
   },

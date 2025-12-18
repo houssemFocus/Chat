@@ -119,14 +119,22 @@ export const ChatContainer: React.FC = () => {
     let displayContent = content; // Content to show in UI (without file content)
 
     if (attachments && attachments.length > 0) {
-      const fileContents = attachments.map(file => {
-        return `\n\n--- Content from file: ${file.filename} ---\n${file.text}\n--- End of ${file.filename} ---`;
-      }).join('\n');
+      // Separate document attachments from image attachments
+      const documentAttachments = attachments.filter(file => !file.isImage && file.text);
 
-      // Full content for API (includes file content)
-      messageContent = content
-        ? `${content}${fileContents}`
-        : `Please analyze the following file(s):${fileContents}`;
+      if (documentAttachments.length > 0) {
+        const fileContents = documentAttachments.map(file => {
+          return `\n\n--- Content from file: ${file.filename} ---\n${file.text}\n--- End of ${file.filename} ---`;
+        }).join('\n');
+
+        // Add instruction prefix for the model to use the provided document content
+        const documentPrefix = "\n\n[Use the following provided document information to answer the user's request accurately:]";
+
+        // Full content for API (includes file content with instruction)
+        messageContent = content
+          ? `${content}${documentPrefix}${fileContents}`
+          : `Please analyze the following document(s) and provide insights:${documentPrefix}${fileContents}`;
+      }
 
       // Display content for UI (only user's text, files shown as chips)
       displayContent = content || '';

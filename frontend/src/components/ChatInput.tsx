@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Globe, Square } from 'lucide-react';
+import { Send, Globe, Square, Keyboard } from 'lucide-react';
 import { FileUpload, FileUploadRef } from './FileUpload';
 import { FileAttachment } from '../types';
 import { useChat } from '../contexts/ChatContext';
+import { ArabicKeyboard } from './ArabicKeyboard';
 
 interface ChatInputProps {
   onSend: (message: string, attachments?: FileAttachment[]) => void;
@@ -16,6 +17,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
   const { settings, updateSettings } = useChat();
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  const [showArabicKeyboard, setShowArabicKeyboard] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileUploadRef = useRef<FileUploadRef>(null);
 
@@ -58,8 +60,36 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
     updateSettings({ webSearch: !settings.webSearch });
   };
 
+  const toggleArabicKeyboard = () => {
+    setShowArabicKeyboard(!showArabicKeyboard);
+  };
+
+  const handleArabicKeyPress = (char: string) => {
+    setInput(prev => prev + char);
+    textareaRef.current?.focus();
+  };
+
+  const handleArabicBackspace = () => {
+    setInput(prev => prev.slice(0, -1));
+    textareaRef.current?.focus();
+  };
+
+  const handleArabicSpace = () => {
+    setInput(prev => prev + ' ');
+    textareaRef.current?.focus();
+  };
+
   return (
     <form className="chat-input-container" onSubmit={handleSubmit}>
+      {showArabicKeyboard && (
+        <ArabicKeyboard
+          onKeyPress={handleArabicKeyPress}
+          onBackspace={handleArabicBackspace}
+          onSpace={handleArabicSpace}
+          onClose={() => setShowArabicKeyboard(false)}
+          disabled={disabled}
+        />
+      )}
       <div className="chat-input-wrapper">
         <FileUpload
           ref={fileUploadRef}
@@ -74,6 +104,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
           title={settings.webSearch ? 'Web search enabled' : 'Web search disabled'}
         >
           <Globe size={20} />
+        </button>
+        <button
+          type="button"
+          className={`arabic-keyboard-toggle ${showArabicKeyboard ? 'active' : ''}`}
+          onClick={toggleArabicKeyboard}
+          disabled={disabled}
+          title={showArabicKeyboard ? 'Hide Arabic keyboard' : 'Show Arabic keyboard'}
+        >
+          <Keyboard size={20} />
         </button>
         <textarea
           ref={textareaRef}

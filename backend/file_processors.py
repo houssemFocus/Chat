@@ -17,8 +17,8 @@ from pdf_image_processor import PDFImageProcessor
 class FileProcessor:
     """Main class for processing different file types and extracting text content."""
     
-    # Maximum file size: 10MB
-    MAX_FILE_SIZE = 10 * 1024 * 1024
+    # Maximum file size: 50MB
+    MAX_FILE_SIZE = 50 * 1024 * 1024
     
     # Supported file extensions
     SUPPORTED_EXTENSIONS = {

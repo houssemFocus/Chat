@@ -1,3 +1,16 @@
+# Gevent monkey patching MUST happen first, before any other imports
+# This is required for true async parallel streaming
+import sys
+if '--production' in sys.argv or '-p' in sys.argv:
+    try:
+        from gevent import monkey
+        monkey.patch_all()
+        GEVENT_ENABLED = True
+    except ImportError:
+        GEVENT_ENABLED = False
+else:
+    GEVENT_ENABLED = False
+
 import os
 import json
 from datetime import timedelta
@@ -23,11 +36,45 @@ app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HT
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
+# Configure max upload size (50 MB)
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
+
 CORS(app, supports_credentials=True)
 
 # Default configuration - use local Ollama
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "gpt-oss:latest"
+# Context window size - set this to your model's max context length
+# This prevents hallucinations in long conversations by ensuring the model
+# can "see" all previous messages. Adjust based on your model's capabilities:
+# - 8192 for smaller models (Llama 7B, etc.)
+# - 16384 for most models (default)
+# - 131072 for large context models (Llama 3.1, Qwen, etc.)
+DEFAULT_CONTEXT_LENGTH = 16384
+
+# ChatVerse System Prompt
+# This prompt ensures the AI responds appropriately in the user's language
+# and stays focused on the request without exceeding it
+CHATVERSE_SYSTEM_PROMPT = """You are ChatVerse, a helpful and accurate AI assistant.
+
+Instructions:
+1. If the user specifies a language to respond in, use that language.
+2. If no language is specified, respond in the same language as the user's message.
+3. Be accurate and concise. Respond only to what is asked - do not exceed the scope of the request.
+4. Provide direct, helpful answers without unnecessary elaboration."""
+
+
+# Error handlers to ensure JSON responses
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    """Handle file too large errors."""
+    return jsonify({"error": "File too large. Maximum size is 50MB."}), 413
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+    """Handle internal server errors."""
+    return jsonify({"error": "Internal server error"}), 500
 
 
 @app.route('/api/health', methods=['GET'])
@@ -400,7 +447,9 @@ def chat():
             return jsonify({"error": "No messages provided"}), 400
 
         # Convert messages to LangChain format
-        langchain_messages = []
+        # Start with the ChatVerse system prompt
+        langchain_messages = [SystemMessage(content=CHATVERSE_SYSTEM_PROMPT)]
+
         for msg in messages:
             role = msg.get('role')
             content = msg.get('content', '').strip()
@@ -414,14 +463,16 @@ def chat():
                 elif role == 'assistant':
                     langchain_messages.append(AIMessage(content=content))
 
-        if not langchain_messages:
+        # Check if we have any user messages (beyond just the system prompt)
+        if len(langchain_messages) <= 1:
             return jsonify({"error": "No valid messages with content"}), 400
 
-        # Initialize ChatOllama
+        # Initialize ChatOllama with proper context window
         llm = ChatOllama(
             model=model,
             base_url=DEFAULT_BASE_URL,
             temperature=temperature,
+            num_ctx=DEFAULT_CONTEXT_LENGTH,  # Prevent hallucinations in long conversations
         )
 
         # Get response
@@ -490,7 +541,9 @@ def chat_stream():
                             print(f"Web search failed: {search_results.get('error', 'Unknown error')}")
 
                 # Convert messages to LangChain format
-                langchain_messages = []
+                # Start with the ChatVerse system prompt
+                langchain_messages = [SystemMessage(content=CHATVERSE_SYSTEM_PROMPT)]
+
                 for msg in messages:
                     role = msg.get('role')
                     content = msg.get('content', '').strip()
@@ -509,11 +562,17 @@ def chat_stream():
                                 # Build multimodal content array
                                 multimodal_content = []
 
-                                # Add text content if present
+                                # Add text content if present, with image instruction prefix
+                                image_instruction = "[Use the following provided image(s) to answer the user's request accurately. Analyze the visual content carefully.]"
                                 if content:
                                     multimodal_content.append({
                                         "type": "text",
-                                        "text": content
+                                        "text": f"{content}\n\n{image_instruction}"
+                                    })
+                                else:
+                                    multimodal_content.append({
+                                        "type": "text",
+                                        "text": f"Please analyze the following image(s):\n\n{image_instruction}"
                                     })
 
                                 # Add image content
@@ -530,7 +589,8 @@ def chat_stream():
                         elif role == 'assistant':
                             langchain_messages.append(AIMessage(content=content))
 
-                if not langchain_messages:
+                # Check if we have any user messages (beyond just the system prompt)
+                if len(langchain_messages) <= 1:
                     print("ERROR: No valid messages with content")
                     yield f"data: {json.dumps({'error': 'No valid messages with content'})}\n\n"
                     return
@@ -547,21 +607,22 @@ def chat_stream():
                     else:
                         langchain_messages.append(search_system_msg)
 
-                print(f"=== STREAMING CHAT DEBUG ===")
-                print(f"Model: {model}")
-                print(f"Temperature: {temperature}")
-                print(f"Web Search: {web_search_enabled}")
-                print(f"Number of messages: {len(langchain_messages)}")
-                for i, m in enumerate(langchain_messages):
-                    msg_type = type(m).__name__
-                    if isinstance(m.content, list):
-                        # Multimodal message
-                        content_types = [item.get('type', 'unknown') for item in m.content]
-                        print(f"Message {i}: {msg_type} with multimodal content: {content_types}")
-                    else:
-                        # Text-only message
-                        content_preview = m.content[:50] if len(m.content) > 50 else m.content
-                        print(f"Message {i}: {msg_type}: {content_preview}")
+                # Debug logging commented out for parallel inference performance
+                # print(f"=== STREAMING CHAT DEBUG ===")
+                # print(f"Model: {model}")
+                # print(f"Temperature: {temperature}")
+                # print(f"Web Search: {web_search_enabled}")
+                # print(f"Number of messages: {len(langchain_messages)}")
+                # for i, m in enumerate(langchain_messages):
+                #     msg_type = type(m).__name__
+                #     if isinstance(m.content, list):
+                #         # Multimodal message
+                #         content_types = [item.get('type', 'unknown') for item in m.content]
+                #         print(f"Message {i}: {msg_type} with multimodal content: {content_types}")
+                #     else:
+                #         # Text-only message
+                #         content_preview = m.content[:50] if len(m.content) > 50 else m.content
+                #         print(f"Message {i}: {msg_type}: {content_preview}")
 
                 # Initialize ChatOllama with streaming
                 # Enable reasoning extraction for models that support it
@@ -574,6 +635,7 @@ def chat_stream():
                         model=model,
                         base_url=DEFAULT_BASE_URL,
                         temperature=temperature,
+                        num_ctx=DEFAULT_CONTEXT_LENGTH,  # Prevent hallucinations in long conversations
                         reasoning=with_reasoning,  # Extract thinking/reasoning blocks
                     )
 
@@ -581,8 +643,8 @@ def chat_stream():
 
                 # Stream the response
                 chunk_count = 0
-                print("=== DEBUG: Starting to stream response ===")
-                print(f"DEBUG: Model: {model}, Reasoning enabled: {reasoning_enabled}")
+                # print("=== DEBUG: Starting to stream response ===")
+                # print(f"DEBUG: Model: {model}, Reasoning enabled: {reasoning_enabled}")
 
                 # Try to stream with reasoning, retry without if model doesn't support it
                 try:
@@ -596,7 +658,7 @@ def chat_stream():
                 except Exception as reasoning_error:
                     error_msg = str(reasoning_error).lower()
                     if "does not support thinking" in error_msg or "does not support reasoning" in error_msg:
-                        print(f"DEBUG: Model {model} does not support reasoning, retrying without it...")
+                        # print(f"DEBUG: Model {model} does not support reasoning, retrying without it...")
                         reasoning_enabled = False
                         llm = create_llm(with_reasoning=False)
                         full_stream = llm.stream(langchain_messages)
@@ -607,49 +669,30 @@ def chat_stream():
                 for chunk in full_stream:
                     chunk_count += 1
 
-                    # DEBUG: Print full chunk structure
-                    print(f"\n=== DEBUG: Chunk {chunk_count} ===")
-                    print(f"Chunk type: {type(chunk)}")
-                    if hasattr(chunk, '__dict__'):
-                        print(f"Chunk dict: {chunk.__dict__}")
-
                     # Check for reasoning content in additional_kwargs
                     # When reasoning=True, thinking is in additional_kwargs['reasoning_content']
                     if hasattr(chunk, 'additional_kwargs') and chunk.additional_kwargs:
-                        print(f"DEBUG: additional_kwargs found: {chunk.additional_kwargs}")
                         reasoning_content = chunk.additional_kwargs.get('reasoning_content')
                         if reasoning_content:
-                            print(f"✓ DEBUG: Found reasoning_content: {repr(reasoning_content)}")
                             data = json.dumps({'thinking': reasoning_content, 'done': False})
                             yield f"data: {data}\n\n"
-                        else:
-                            print(f"DEBUG: No 'reasoning_content' in additional_kwargs")
-                    else:
-                        print(f"DEBUG: No additional_kwargs in chunk")
 
                     # Send regular content
                     if hasattr(chunk, 'content') and chunk.content:
-                        print(f"DEBUG: Content type: {type(chunk.content)}, value: {repr(chunk.content)}")
                         # Check if content is a list (multimodal/structured response)
                         if isinstance(chunk.content, list):
-                            print(f"DEBUG: Content is a list with {len(chunk.content)} items")
                             for idx, item in enumerate(chunk.content):
-                                print(f"DEBUG: List item {idx}: type={type(item)}, value={item}")
                                 if isinstance(item, dict):
                                     # Handle text content
                                     if item.get('type') == 'text':
                                         text_content = item.get('text', '')
                                         if text_content:
-                                            print(f"DEBUG: Text chunk {chunk_count}: {repr(text_content)}")
                                             data = json.dumps({'content': text_content, 'done': False})
                                             yield f"data: {data}\n\n"
                         else:
                             # Regular string content
-                            print(f"DEBUG: Regular string content: {repr(chunk.content)}")
                             data = json.dumps({'content': chunk.content, 'done': False})
                             yield f"data: {data}\n\n"
-
-                print(f"\n=== DEBUG: Total chunks sent: {chunk_count} ===")
 
                 # If web search was used, append sources at the end
                 if search_context and search_results.get('success'):
@@ -664,7 +707,7 @@ def chat_stream():
                 # Send completion signal
                 yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
                 yield "data: [DONE]\n\n"
-                print("=== STREAMING COMPLETE ===")
+                # print("=== STREAMING COMPLETE ===")
 
             except Exception as e:
                 print(f"ERROR in generate: {str(e)}")
@@ -819,6 +862,7 @@ Title:"""
             model=model,
             base_url=DEFAULT_BASE_URL,
             temperature=0.3,  # Lower temperature for more focused responses
+            num_ctx=DEFAULT_CONTEXT_LENGTH,  # Ensure consistent context handling
         )
 
         response = llm.invoke([HumanMessage(content=prompt)])
@@ -1266,5 +1310,40 @@ def upload_user_file():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='127.0.0.1', port=5000)  # Localhost only - access via Nginx HTTPS
+    # Check if we should run in production mode (parallel inference)
+    if '--production' in sys.argv or '-p' in sys.argv:
+        # Production mode: Use gevent for true async parallel inference
+        # This is required for concurrent multi-user streaming inference
+        print("🚀 Starting in PRODUCTION mode with parallel inference support...")
+        print("   Debug: OFF")
+
+        if GEVENT_ENABLED:
+            from gevent.pywsgi import WSGIServer
+
+            app.debug = False
+            http_server = WSGIServer(('127.0.0.1', 5000), app)
+            print("   ✓ Gevent async server - supports parallel streaming")
+            print("   Server ready at http://127.0.0.1:5000")
+            http_server.serve_forever()
+        else:
+            print("   ⚠️  gevent not available, falling back to waitress...")
+            try:
+                import waitress
+                app.debug = False
+                print("   ✓ Waitress server - supports parallel requests")
+                print("   Server ready at http://127.0.0.1:5000")
+                waitress.serve(app, host='127.0.0.1', port=5000, threads=8)
+            except ImportError:
+                print("   ⚠️  waitress not installed, using threaded werkzeug...")
+                from werkzeug.serving import make_server
+                app.debug = False
+                server = make_server('127.0.0.1', 5000, app, threaded=True)
+                print("   Server ready at http://127.0.0.1:5000")
+                server.serve_forever()
+    else:
+        # Development mode: Still use threading but with debug off for better parallelism
+        print("⚠️  Starting in DEVELOPMENT mode")
+        print("   For best parallel inference, use: python3 app.py --production")
+        print("   Install: pip install gevent or pip install waitress")
+        app.run(debug=False, host='127.0.0.1', port=5000, threaded=True)
 
