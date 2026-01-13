@@ -37,7 +37,7 @@ def init_database():
     with get_db_connection() as conn:
         cursor = conn.cursor()
 
-        # Users table - NO TOKENS
+        # Users table - with token usage tracking
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,9 +45,26 @@ def init_database():
                 password_hash TEXT NOT NULL,
                 is_admin BOOLEAN DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                last_login TIMESTAMP
+                last_login TIMESTAMP,
+                total_prompt_tokens INTEGER DEFAULT 0,
+                total_completion_tokens INTEGER DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0
             )
         ''')
+
+        # Migration: Add token usage columns if they don't exist (for existing databases)
+        try:
+            cursor.execute('ALTER TABLE users ADD COLUMN total_prompt_tokens INTEGER DEFAULT 0')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+        try:
+            cursor.execute('ALTER TABLE users ADD COLUMN total_completion_tokens INTEGER DEFAULT 0')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+        try:
+            cursor.execute('ALTER TABLE users ADD COLUMN total_tokens INTEGER DEFAULT 0')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
 
         # Registration tokens table
         cursor.execute('''
@@ -113,6 +130,8 @@ def init_database():
                 is_image BOOLEAN DEFAULT 0,
                 image_description TEXT,
                 file_hash TEXT,
+                is_encrypted BOOLEAN DEFAULT 0,
+                encryption_algorithm TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
@@ -132,7 +151,23 @@ def init_database():
         except sqlite3.OperationalError:
             cursor.execute("ALTER TABLE files ADD COLUMN file_hash TEXT")
             conn.commit()
-            print("Added image_description column to files table")
+            print("Added file_hash column to files table")
+
+        # Add is_encrypted column to files table if it doesn't exist (migration)
+        try:
+            cursor.execute("SELECT is_encrypted FROM files LIMIT 1")
+        except sqlite3.OperationalError:
+            cursor.execute("ALTER TABLE files ADD COLUMN is_encrypted BOOLEAN DEFAULT 0")
+            conn.commit()
+            print("Added is_encrypted column to files table")
+
+        # Add encryption_algorithm column to files table if it doesn't exist (migration)
+        try:
+            cursor.execute("SELECT encryption_algorithm FROM files LIMIT 1")
+        except sqlite3.OperationalError:
+            cursor.execute("ALTER TABLE files ADD COLUMN encryption_algorithm TEXT")
+            conn.commit()
+            print("Added encryption_algorithm column to files table")
 
         # Message attachments table (for linking files to messages)
         cursor.execute('''
@@ -157,6 +192,130 @@ def init_database():
                 expires_at TIMESTAMP,
                 is_active BOOLEAN DEFAULT 1,
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # RAG indexed documents table - tracks which files have been indexed for RAG
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS rag_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id TEXT UNIQUE NOT NULL,
+                user_id INTEGER NOT NULL,
+                file_id INTEGER,
+                conversation_id TEXT,
+                filename TEXT NOT NULL,
+                content_length INTEGER NOT NULL,
+                chunk_count INTEGER NOT NULL,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verses table - specialized chat environments with custom RAG
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verses (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                domain TEXT NOT NULL,
+                system_prompt TEXT,
+                icon TEXT DEFAULT '🌐',
+                color TEXT DEFAULT '#10a37f',
+                enable_web_search BOOLEAN DEFAULT 0,
+                enable_agentic BOOLEAN DEFAULT 0,
+                is_shared BOOLEAN DEFAULT 0,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse documents table - documents indexed in a Mini Verse
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mini_verse_id TEXT NOT NULL,
+                doc_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                file_path TEXT,
+                file_size INTEGER NOT NULL,
+                content_length INTEGER NOT NULL,
+                chunk_count INTEGER NOT NULL,
+                has_images BOOLEAN DEFAULT 0,
+                image_descriptions TEXT,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (mini_verse_id) REFERENCES mini_verses(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse URLs table - URLs indexed in a Mini Verse
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_urls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mini_verse_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                title TEXT,
+                content_length INTEGER DEFAULT 0,
+                chunk_count INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'pending',
+                error_message TEXT,
+                last_fetched TIMESTAMP,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (mini_verse_id) REFERENCES mini_verses(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse conversations table - chats within a Mini Verse
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_conversations (
+                id TEXT PRIMARY KEY,
+                mini_verse_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (mini_verse_id) REFERENCES mini_verses(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse messages table - messages within Mini Verse conversations
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
+                display_content TEXT,
+                thinking TEXT,
+                enhanced_prompt TEXT,
+                FOREIGN KEY (conversation_id) REFERENCES mini_verse_conversations(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse favorites table - users can favorite shared Mini Verses for easy access
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_favorites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mini_verse_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(mini_verse_id, user_id),
+                FOREIGN KEY (mini_verse_id) REFERENCES mini_verses(id) ON DELETE CASCADE,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         ''')
@@ -300,6 +459,146 @@ class UserDatabase:
             except sqlite3.IntegrityError:
                 return None
 
+    @staticmethod
+    def get_all_users() -> List[Dict[str, Any]]:
+        """Get all users with their information including token usage."""
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT id, username, is_admin, created_at, last_login,
+                       COALESCE(total_prompt_tokens, 0) as total_prompt_tokens,
+                       COALESCE(total_completion_tokens, 0) as total_completion_tokens,
+                       COALESCE(total_tokens, 0) as total_tokens
+                FROM users
+                ORDER BY created_at DESC
+            ''')
+            rows = cursor.fetchall()
+            return [dict(row) for row in rows]
+
+    @staticmethod
+    def delete_user(user_id: int, admin_user_id: int) -> bool:
+        """Delete a user (admin only, cannot delete self)."""
+        if user_id == admin_user_id:
+            return False
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            # Check if user exists
+            cursor.execute('SELECT id FROM users WHERE id = ?', (user_id,))
+            if not cursor.fetchone():
+                return False
+
+            # Get all conversation IDs for this user
+            cursor.execute('SELECT id FROM conversations WHERE user_id = ?', (user_id,))
+            conversation_ids = [row['id'] for row in cursor.fetchall()]
+
+            # Delete in proper order to respect foreign key constraints
+            for conv_id in conversation_ids:
+                # Delete message attachments for messages in this conversation
+                cursor.execute('''
+                    DELETE FROM message_attachments
+                    WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)
+                ''', (conv_id,))
+                # Delete messages
+                cursor.execute('DELETE FROM messages WHERE conversation_id = ?', (conv_id,))
+                # Delete shared conversations
+                cursor.execute('DELETE FROM shared_conversations WHERE conversation_id = ?', (conv_id,))
+
+            # Delete files owned by user
+            cursor.execute('DELETE FROM files WHERE user_id = ?', (user_id,))
+
+            # Delete conversations
+            cursor.execute('DELETE FROM conversations WHERE user_id = ?', (user_id,))
+
+            # Clear registration token used_by reference (set to NULL instead of deleting)
+            cursor.execute('UPDATE registration_tokens SET used_by = NULL, used_at = NULL WHERE used_by = ?', (user_id,))
+
+            # Delete user
+            cursor.execute('DELETE FROM users WHERE id = ?', (user_id,))
+            conn.commit()
+            return True
+
+    @staticmethod
+    def toggle_admin(user_id: int, admin_user_id: int) -> Optional[Dict[str, Any]]:
+        """Toggle admin status of a user (cannot toggle self)."""
+        if user_id == admin_user_id:
+            return None
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            # Get current user info
+            cursor.execute('SELECT id, username, is_admin FROM users WHERE id = ?', (user_id,))
+            user = cursor.fetchone()
+
+            if not user:
+                return None
+
+            new_admin_status = 0 if user['is_admin'] else 1
+
+            cursor.execute('UPDATE users SET is_admin = ? WHERE id = ?', (new_admin_status, user_id))
+            conn.commit()
+
+            return {
+                'id': user['id'],
+                'username': user['username'],
+                'is_admin': bool(new_admin_status)
+            }
+
+    @staticmethod
+    def reset_user_password(user_id: int, new_password: str) -> bool:
+        """Reset a user's password (admin only)."""
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            # Check if user exists
+            cursor.execute('SELECT id FROM users WHERE id = ?', (user_id,))
+            if not cursor.fetchone():
+                return False
+
+            password_hash = hash_password(new_password)
+            cursor.execute('UPDATE users SET password_hash = ? WHERE id = ?', (password_hash, user_id))
+            conn.commit()
+            return True
+
+    @staticmethod
+    def update_token_usage(user_id: int, prompt_tokens: int, completion_tokens: int) -> bool:
+        """Update user's cumulative token usage."""
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            total_tokens = prompt_tokens + completion_tokens
+
+            cursor.execute('''
+                UPDATE users
+                SET total_prompt_tokens = total_prompt_tokens + ?,
+                    total_completion_tokens = total_completion_tokens + ?,
+                    total_tokens = total_tokens + ?
+                WHERE id = ?
+            ''', (prompt_tokens, completion_tokens, total_tokens, user_id))
+
+            conn.commit()
+            return cursor.rowcount > 0
+
+    @staticmethod
+    def get_user_token_usage(user_id: int) -> Optional[Dict[str, int]]:
+        """Get a user's token usage statistics."""
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT total_prompt_tokens, total_completion_tokens, total_tokens
+                FROM users WHERE id = ?
+            ''', (user_id,))
+            row = cursor.fetchone()
+            if row:
+                return {
+                    'total_prompt_tokens': row['total_prompt_tokens'] or 0,
+                    'total_completion_tokens': row['total_completion_tokens'] or 0,
+                    'total_tokens': row['total_tokens'] or 0
+                }
+            return None
+
 
 class TokenDatabase:
     """Database operations for registration token management."""
@@ -324,13 +623,22 @@ class TokenDatabase:
 
     @staticmethod
     def get_all_tokens(include_used: bool = False) -> List[Dict[str, Any]]:
-        """Get all registration tokens."""
+        """Get all registration tokens with user statistics."""
         with get_db_connection() as conn:
             cursor = conn.cursor()
 
             if include_used:
                 cursor.execute('''
-                    SELECT rt.*, u1.username as created_by_username, u2.username as used_by_username
+                    SELECT rt.*,
+                           u1.username as created_by_username,
+                           u2.username as used_by_username,
+                           u2.last_login as user_last_login,
+                           u2.created_at as user_created_at,
+                           u2.is_admin as user_is_admin,
+                           (SELECT COUNT(*) FROM conversations WHERE user_id = rt.used_by) as user_conversation_count,
+                           (SELECT COUNT(*) FROM messages m
+                            JOIN conversations c ON m.conversation_id = c.id
+                            WHERE c.user_id = rt.used_by) as user_message_count
                     FROM registration_tokens rt
                     LEFT JOIN users u1 ON rt.created_by = u1.id
                     LEFT JOIN users u2 ON rt.used_by = u2.id
@@ -376,6 +684,19 @@ class TokenDatabase:
                 WHERE token = ? AND is_active = 1 AND used_by IS NULL
             ''', (token,))
             return cursor.fetchone() is not None
+
+    @staticmethod
+    def use_token(token: str, user_id: int) -> bool:
+        """Mark a registration token as used by a user."""
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                UPDATE registration_tokens
+                SET used_by = ?, used_at = CURRENT_TIMESTAMP, is_active = 0
+                WHERE token = ? AND is_active = 1 AND used_by IS NULL
+            ''', (user_id, token))
+            conn.commit()
+            return cursor.rowcount > 0
 
 
 class ConversationDatabase:
@@ -602,18 +923,21 @@ class FileDatabase:
     def save_file(user_id: int, filename: str, original_filename: str, file_path: str,
                   file_size: int, file_type: str, mime_type: str = None, is_image: bool = False,
                   conversation_id: str = None, message_id: str = None, image_description: str = None,
-                  file_hash: str = None) -> Optional[int]:
-        """Save file metadata to database."""
+                  file_hash: str = None, is_encrypted: bool = False,
+                  encryption_algorithm: str = None) -> Optional[int]:
+        """Save file metadata to database including encryption status."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
                     INSERT INTO files (user_id, conversation_id, message_id, filename,
                                      original_filename, file_path, file_size, file_type,
-                                     mime_type, is_image, image_description, file_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     mime_type, is_image, image_description, file_hash,
+                                     is_encrypted, encryption_algorithm)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (user_id, conversation_id, message_id, filename, original_filename,
-                      file_path, file_size, file_type, mime_type, is_image, image_description, file_hash))
+                      file_path, file_size, file_type, mime_type, is_image, image_description,
+                      file_hash, is_encrypted, encryption_algorithm))
                 conn.commit()
                 return cursor.lastrowid
         except Exception as e:
@@ -645,7 +969,8 @@ class FileDatabase:
             if conversation_id:
                 cursor.execute('''
                     SELECT id, filename, original_filename, file_path, file_size,
-                           file_type, mime_type, is_image, image_description, created_at, conversation_id
+                           file_type, mime_type, is_image, image_description, created_at,
+                           conversation_id, is_encrypted, encryption_algorithm
                     FROM files
                     WHERE user_id = ? AND conversation_id = ?
                     ORDER BY created_at DESC
@@ -653,7 +978,8 @@ class FileDatabase:
             else:
                 cursor.execute('''
                     SELECT id, filename, original_filename, file_path, file_size,
-                           file_type, mime_type, is_image, image_description, created_at, conversation_id
+                           file_type, mime_type, is_image, image_description, created_at,
+                           conversation_id, is_encrypted, encryption_algorithm
                     FROM files
                     WHERE user_id = ?
                     ORDER BY created_at DESC
@@ -664,12 +990,13 @@ class FileDatabase:
 
     @staticmethod
     def get_file(file_id: int, user_id: int) -> Optional[Dict[str, Any]]:
-        """Get a specific file's metadata."""
+        """Get a specific file's metadata including encryption status."""
         with get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, filename, original_filename, file_path, file_size,
-                       file_type, mime_type, is_image, image_description, created_at, conversation_id
+                       file_type, mime_type, is_image, image_description, created_at,
+                       conversation_id, is_encrypted, encryption_algorithm
                 FROM files
                 WHERE id = ? AND user_id = ?
             ''', (file_id, user_id))
@@ -684,7 +1011,8 @@ class FileDatabase:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, filename, original_filename, file_path, file_size,
-                       file_type, mime_type, is_image, image_description, created_at, conversation_id
+                       file_type, mime_type, is_image, image_description, created_at,
+                       conversation_id, is_encrypted, encryption_algorithm
                 FROM files
                 WHERE user_id = ? AND file_hash = ?
                 LIMIT 1
@@ -866,6 +1194,532 @@ class SharedConversationDatabase:
         except Exception as e:
             print(f"Error getting share token: {str(e)}")
             return None
+
+
+class RAGDatabase:
+    """Database operations for RAG document management."""
+
+    @staticmethod
+    def save_rag_document(doc_id: str, user_id: int, filename: str, content_length: int,
+                          chunk_count: int, file_id: int = None, conversation_id: str = None) -> bool:
+        """Save RAG document metadata to database."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT OR REPLACE INTO rag_documents
+                    (doc_id, user_id, file_id, conversation_id, filename, content_length, chunk_count, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ''', (doc_id, user_id, file_id, conversation_id, filename, content_length, chunk_count))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error saving RAG document: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_rag_document(doc_id: str) -> Optional[Dict]:
+        """Get RAG document by doc_id."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT * FROM rag_documents WHERE doc_id = ? AND is_active = 1', (doc_id,))
+                row = cursor.fetchone()
+                return dict(row) if row else None
+        except Exception as e:
+            print(f"Error getting RAG document: {str(e)}")
+            return None
+
+    @staticmethod
+    def get_user_rag_documents(user_id: int) -> List[Dict]:
+        """Get all RAG documents for a user."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM rag_documents
+                    WHERE user_id = ? AND is_active = 1
+                    ORDER BY created_at DESC
+                ''', (user_id,))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting user RAG documents: {str(e)}")
+            return []
+
+    @staticmethod
+    def get_conversation_rag_documents(conversation_id: str, user_id: int) -> List[Dict]:
+        """Get RAG documents for a specific conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM rag_documents
+                    WHERE conversation_id = ? AND user_id = ? AND is_active = 1
+                    ORDER BY created_at DESC
+                ''', (conversation_id, user_id))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting conversation RAG documents: {str(e)}")
+            return []
+
+    @staticmethod
+    def delete_rag_document(doc_id: str, user_id: int) -> bool:
+        """Soft delete a RAG document."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE rag_documents SET is_active = 0, updated_at = CURRENT_TIMESTAMP
+                    WHERE doc_id = ? AND user_id = ?
+                ''', (doc_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting RAG document: {str(e)}")
+            return False
+
+    @staticmethod
+    def is_document_indexed(doc_id: str) -> bool:
+        """Check if a document is already indexed."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT 1 FROM rag_documents WHERE doc_id = ? AND is_active = 1', (doc_id,))
+                return cursor.fetchone() is not None
+        except Exception as e:
+            print(f"Error checking if document indexed: {str(e)}")
+            return False
+
+
+class MiniVerseDatabase:
+    """Database operations for Mini Verse management."""
+
+    @staticmethod
+    def create_mini_verse(mini_verse_id: str, user_id: int, name: str, domain: str,
+                          description: str = None, system_prompt: str = None,
+                          icon: str = '🌐', color: str = '#10a37f',
+                          enable_web_search: bool = False, enable_agentic: bool = False,
+                          is_shared: bool = False) -> bool:
+        """Create a new Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO mini_verses (id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (mini_verse_id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error creating Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_mini_verse(mini_verse_id: str, user_id: int = None) -> Optional[Dict]:
+        """Get a Mini Verse by ID. If user_id is None, gets any active Mini Verse (for shared access)."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                if user_id is not None:
+                    # Get user's own or shared Mini Verse
+                    cursor.execute('''
+                        SELECT * FROM mini_verses
+                        WHERE id = ? AND (user_id = ? OR is_shared = 1) AND is_active = 1
+                    ''', (mini_verse_id, user_id))
+                else:
+                    # Get any active Mini Verse
+                    cursor.execute('''
+                        SELECT * FROM mini_verses WHERE id = ? AND is_active = 1
+                    ''', (mini_verse_id,))
+                row = cursor.fetchone()
+                return dict(row) if row else None
+        except Exception as e:
+            print(f"Error getting Mini Verse: {str(e)}")
+            return None
+
+    @staticmethod
+    def get_user_mini_verses(user_id: int, include_shared: bool = True) -> List[Dict]:
+        """Get all Mini Verses for a user, including shared ones with favorite status."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                if include_shared:
+                    # Get user's own + all shared Mini Verses with favorite status
+                    cursor.execute('''
+                        SELECT mv.*,
+                               CASE WHEN mv.user_id = ? THEN 1 ELSE 0 END as is_owner,
+                               CASE WHEN fav.id IS NOT NULL THEN 1 ELSE 0 END as is_favorited,
+                               u.username as owner_username
+                        FROM mini_verses mv
+                        LEFT JOIN mini_verse_favorites fav ON mv.id = fav.mini_verse_id AND fav.user_id = ?
+                        LEFT JOIN users u ON mv.user_id = u.id
+                        WHERE (mv.user_id = ? OR mv.is_shared = 1) AND mv.is_active = 1
+                        ORDER BY is_owner DESC, is_favorited DESC, mv.updated_at DESC
+                    ''', (user_id, user_id, user_id))
+                else:
+                    cursor.execute('''
+                        SELECT mv.*, 1 as is_owner, 0 as is_favorited, u.username as owner_username
+                        FROM mini_verses mv
+                        LEFT JOIN users u ON mv.user_id = u.id
+                        WHERE mv.user_id = ? AND mv.is_active = 1
+                        ORDER BY mv.updated_at DESC
+                    ''', (user_id,))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting user Mini Verses: {str(e)}")
+            return []
+
+    @staticmethod
+    def get_shared_mini_verses() -> List[Dict]:
+        """Get all shared Mini Verses."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT mv.*, u.username as owner_username
+                    FROM mini_verses mv
+                    JOIN users u ON mv.user_id = u.id
+                    WHERE mv.is_shared = 1 AND mv.is_active = 1
+                    ORDER BY mv.updated_at DESC
+                ''')
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting shared Mini Verses: {str(e)}")
+            return []
+
+    @staticmethod
+    def update_mini_verse(mini_verse_id: str, user_id: int, **kwargs) -> bool:
+        """Update a Mini Verse. Only the owner can update."""
+        allowed_fields = ['name', 'description', 'domain', 'system_prompt', 'icon', 'color', 'enable_web_search', 'enable_agentic', 'is_shared']
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields and v is not None}
+        if not updates:
+            return True
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                set_clause = ', '.join([f"{k} = ?" for k in updates.keys()])
+                values = list(updates.values()) + [mini_verse_id, user_id]
+                cursor.execute(f'''
+                    UPDATE mini_verses SET {set_clause}, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND user_id = ?
+                ''', values)
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error updating Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def delete_mini_verse(mini_verse_id: str, user_id: int) -> bool:
+        """Soft delete a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE mini_verses SET is_active = 0, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND user_id = ?
+                ''', (mini_verse_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def add_document(mini_verse_id: str, doc_id: str, user_id: int, filename: str,
+                     file_size: int, content_length: int, chunk_count: int,
+                     file_path: str = None, has_images: bool = False,
+                     image_descriptions: str = None) -> bool:
+        """Add a document to a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO mini_verse_documents
+                    (mini_verse_id, doc_id, user_id, filename, file_path, file_size, content_length, chunk_count, has_images, image_descriptions)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (mini_verse_id, doc_id, user_id, filename, file_path, file_size, content_length, chunk_count, has_images, image_descriptions))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error adding document to Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_mini_verse_documents(mini_verse_id: str, user_id: int) -> List[Dict]:
+        """Get all documents in a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM mini_verse_documents
+                    WHERE mini_verse_id = ? AND user_id = ? AND is_active = 1
+                    ORDER BY created_at DESC
+                ''', (mini_verse_id, user_id))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting Mini Verse documents: {str(e)}")
+            return []
+
+    @staticmethod
+    def delete_document(doc_id: str, mini_verse_id: str, user_id: int) -> bool:
+        """Soft delete a document from a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE mini_verse_documents SET is_active = 0
+                    WHERE doc_id = ? AND mini_verse_id = ? AND user_id = ?
+                ''', (doc_id, mini_verse_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting document from Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def create_conversation(conversation_id: str, mini_verse_id: str, user_id: int, title: str) -> bool:
+        """Create a conversation in a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO mini_verse_conversations (id, mini_verse_id, user_id, title)
+                    VALUES (?, ?, ?, ?)
+                ''', (conversation_id, mini_verse_id, user_id, title))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error creating Mini Verse conversation: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_mini_verse_conversations(mini_verse_id: str, user_id: int) -> List[Dict]:
+        """Get all conversations in a Mini Verse."""
+        from datetime import datetime
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM mini_verse_conversations
+                    WHERE mini_verse_id = ? AND user_id = ?
+                    ORDER BY updated_at DESC
+                ''', (mini_verse_id, user_id))
+                conversations = []
+                for row in cursor.fetchall():
+                    conv = dict(row)
+                    if conv.get('created_at'):
+                        dt = datetime.fromisoformat(conv['created_at'].replace(' ', 'T'))
+                        conv['createdAt'] = int(dt.timestamp() * 1000)
+                    if conv.get('updated_at'):
+                        dt = datetime.fromisoformat(conv['updated_at'].replace(' ', 'T'))
+                        conv['updatedAt'] = int(dt.timestamp() * 1000)
+                    conversations.append(conv)
+                return conversations
+        except Exception as e:
+            print(f"Error getting Mini Verse conversations: {str(e)}")
+            return []
+
+    @staticmethod
+    def save_message(conversation_id: str, message_id: str, role: str, content: str,
+                     timestamp: int, display_content: str = None, thinking: str = None,
+                     enhanced_prompt: str = None) -> bool:
+        """Save a message to a Mini Verse conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO mini_verse_messages
+                    (id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt))
+                # Update conversation updated_at
+                cursor.execute('''
+                    UPDATE mini_verse_conversations SET updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                ''', (conversation_id,))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error saving Mini Verse message: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_conversation_messages(conversation_id: str) -> List[Dict]:
+        """Get all messages in a Mini Verse conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM mini_verse_messages
+                    WHERE conversation_id = ?
+                    ORDER BY timestamp ASC
+                ''', (conversation_id,))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting Mini Verse messages: {str(e)}")
+            return []
+
+    # URL management methods
+    @staticmethod
+    def add_url(mini_verse_id: str, user_id: int, url: str, title: str = None) -> Optional[int]:
+        """Add a URL to a Mini Verse. Returns the URL ID."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO mini_verse_urls (mini_verse_id, user_id, url, title, status)
+                    VALUES (?, ?, ?, ?, 'pending')
+                ''', (mini_verse_id, user_id, url, title))
+                conn.commit()
+                return cursor.lastrowid
+        except Exception as e:
+            print(f"Error adding URL to Mini Verse: {str(e)}")
+            return None
+
+    @staticmethod
+    def get_mini_verse_urls(mini_verse_id: str, user_id: int) -> List[Dict]:
+        """Get all URLs in a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM mini_verse_urls
+                    WHERE mini_verse_id = ? AND user_id = ? AND is_active = 1
+                    ORDER BY created_at DESC
+                ''', (mini_verse_id, user_id))
+                return [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting Mini Verse URLs: {str(e)}")
+            return []
+
+    @staticmethod
+    def update_url_status(url_id: int, status: str, title: str = None,
+                          content_length: int = None, chunk_count: int = None,
+                          error_message: str = None) -> bool:
+        """Update a URL's indexing status."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                updates = ['status = ?', 'last_fetched = CURRENT_TIMESTAMP']
+                values = [status]
+                if title is not None:
+                    updates.append('title = ?')
+                    values.append(title)
+                if content_length is not None:
+                    updates.append('content_length = ?')
+                    values.append(content_length)
+                if chunk_count is not None:
+                    updates.append('chunk_count = ?')
+                    values.append(chunk_count)
+                if error_message is not None:
+                    updates.append('error_message = ?')
+                    values.append(error_message)
+                values.append(url_id)
+                cursor.execute(f'''
+                    UPDATE mini_verse_urls SET {', '.join(updates)}
+                    WHERE id = ?
+                ''', values)
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error updating URL status: {str(e)}")
+            return False
+
+    @staticmethod
+    def delete_url(url_id: int, mini_verse_id: str, user_id: int) -> bool:
+        """Soft delete a URL from a Mini Verse."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE mini_verse_urls SET is_active = 0
+                    WHERE id = ? AND mini_verse_id = ? AND user_id = ?
+                ''', (url_id, mini_verse_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting URL from Mini Verse: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_url_by_id(url_id: int) -> Optional[Dict]:
+        """Get a URL by its ID."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT * FROM mini_verse_urls WHERE id = ? AND is_active = 1
+                ''', (url_id,))
+                row = cursor.fetchone()
+                return dict(row) if row else None
+        except Exception as e:
+            print(f"Error getting URL: {str(e)}")
+            return None
+
+    # Favorites management methods
+    @staticmethod
+    def toggle_favorite(mini_verse_id: str, user_id: int) -> bool:
+        """Toggle favorite status for a Mini Verse. Returns True if now favorited, False if unfavorited."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                # Check if already favorited
+                cursor.execute('''
+                    SELECT id FROM mini_verse_favorites
+                    WHERE mini_verse_id = ? AND user_id = ?
+                ''', (mini_verse_id, user_id))
+                existing = cursor.fetchone()
+
+                if existing:
+                    # Remove from favorites
+                    cursor.execute('''
+                        DELETE FROM mini_verse_favorites
+                        WHERE mini_verse_id = ? AND user_id = ?
+                    ''', (mini_verse_id, user_id))
+                    conn.commit()
+                    return False
+                else:
+                    # Add to favorites
+                    cursor.execute('''
+                        INSERT INTO mini_verse_favorites (mini_verse_id, user_id)
+                        VALUES (?, ?)
+                    ''', (mini_verse_id, user_id))
+                    conn.commit()
+                    return True
+        except Exception as e:
+            print(f"Error toggling Mini Verse favorite: {str(e)}")
+            return False
+
+    @staticmethod
+    def is_favorited(mini_verse_id: str, user_id: int) -> bool:
+        """Check if a Mini Verse is favorited by a user."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT id FROM mini_verse_favorites
+                    WHERE mini_verse_id = ? AND user_id = ?
+                ''', (mini_verse_id, user_id))
+                return cursor.fetchone() is not None
+        except Exception as e:
+            print(f"Error checking Mini Verse favorite: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_user_favorites(user_id: int) -> List[str]:
+        """Get list of Mini Verse IDs that user has favorited."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT mini_verse_id FROM mini_verse_favorites
+                    WHERE user_id = ?
+                ''', (user_id,))
+                return [row['mini_verse_id'] for row in cursor.fetchall()]
+        except Exception as e:
+            print(f"Error getting user favorites: {str(e)}")
+            return []
 
 
 # Initialize database on module import

@@ -1,37 +1,28 @@
-import React, { useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { Paperclip, X, FileText, Loader2, Image } from 'lucide-react';
+import React, { useRef, useState, useImperativeHandle, forwardRef, useCallback } from 'react';
+import { Paperclip, X, FileText, Loader2, Image, FileSearch, Database, ShieldCheck } from 'lucide-react';
 import { FileAttachment } from '../types';
 import { useChat } from '../contexts/ChatContext';
 
 interface FileUploadProps {
   onFilesProcessed: (files: FileAttachment[]) => void;
+  onSummarize?: (file: FileAttachment) => void;
   disabled?: boolean;
 }
 
 export interface FileUploadRef {
   clearFiles: () => void;
+  processFiles: (files: FileList | File[]) => Promise<void>;
+  isUploading: () => boolean;
 }
 
-export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled }, ref) => {
+export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, onSummarize, disabled }, ref) => {
   const { settings } = useChat();
   const [uploadedFiles, setUploadedFiles] = useState<FileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Expose clearFiles method to parent component
-  useImperativeHandle(ref, () => ({
-    clearFiles: () => {
-      setUploadedFiles([]);
-      setError(null);
-      setUploadStatus(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      onFilesProcessed([]);
-    }
-  }));
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const SUPPORTED_DOCUMENT_TYPES = [
     '.pdf', '.txt', '.docx', '.doc', '.xlsx', '.xls',
@@ -45,11 +36,6 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
   const SUPPORTED_TYPES = [...SUPPORTED_DOCUMENT_TYPES, ...SUPPORTED_IMAGE_TYPES];
 
   const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-
-  const isImageFile = (filename: string): boolean => {
-    const fileExt = '.' + filename.split('.').pop()?.toLowerCase();
-    return SUPPORTED_IMAGE_TYPES.includes(fileExt);
-  };
 
   const getMimeType = (filename: string): string => {
     const ext = filename.split('.').pop()?.toLowerCase();
@@ -77,9 +63,18 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
     });
   };
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
+  // Get file type category based on extension
+  const getFileCategory = (filename: string): 'image' | 'pdf' | 'document' => {
+    const ext = '.' + filename.split('.').pop()?.toLowerCase();
+    if (SUPPORTED_IMAGE_TYPES.includes(ext)) return 'image';
+    if (ext === '.pdf') return 'pdf';
+    return 'document';
+  };
+
+  // Core file processing function - used by both file input and drag/drop
+  const processFiles = useCallback(async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
 
     setError(null);
     setUploadStatus(null);
@@ -87,8 +82,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
     const newFiles: FileAttachment[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
+    for (const file of files) {
 
       // Validate file size
       if (file.size > MAX_FILE_SIZE) {
@@ -104,8 +98,10 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
       }
 
       try {
+        const fileCategory = getFileCategory(file.name);
+
         // Check if it's an image file
-        if (isImageFile(file.name)) {
+        if (fileCategory === 'image') {
           setUploadStatus(`Processing image: ${file.name}...`);
 
           // Process image locally - convert to base64
@@ -122,8 +118,8 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
             mimeType: mimeType,
           });
         } else {
-          // Show analyzing message for PDFs
-          if (fileExt === '.pdf') {
+          // Show analyzing message based on file type
+          if (fileCategory === 'pdf') {
             setUploadStatus(`Analyzing PDF: ${file.name}...`);
           } else {
             setUploadStatus(`Processing document: ${file.name}...`);
@@ -163,6 +159,14 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
           const data = await response.json();
 
           if (data.success) {
+            // Debug: Log RAG and encryption info from server response
+            console.log('=== FILE UPLOAD RESPONSE ===');
+            console.log(`File: ${file.name}`);
+            console.log(`Text length: ${data.text?.length || 0} chars`);
+            console.log(`RAG threshold: ${data.ragThreshold || 'not set'}`);
+            console.log(`useRag: ${data.useRag}, ragIndexed: ${data.ragIndexed}, ragDocId: ${data.ragDocId}`);
+            console.log(`🔐 Encrypted: ${data.isEncrypted}, Algorithm: ${data.encryptionAlgorithm}`);
+
             // Convert file to base64 for raw binary storage
             const base64Data = await fileToBase64(file);
 
@@ -174,7 +178,21 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
               isImage: false,
               fileData: base64Data, // Raw binary file data
               mimeType: file.type,
+              // RAG fields - automatically set by backend for large files
+              useRag: data.useRag || false,
+              ragIndexed: data.ragIndexed || false,
+              ragDocId: data.ragDocId || undefined,
+              // Encryption fields - files are encrypted at rest
+              isEncrypted: data.isEncrypted || true, // Default to true as all files are encrypted
+              encryptionAlgorithm: data.encryptionAlgorithm || 'AES-256-GCM',
             });
+
+            // Log if RAG is being used
+            if (data.useRag) {
+              console.log(`📚 RAG enabled for "${file.name}" (${data.text?.length || 0} chars > ${data.ragThreshold || 2000} threshold)`);
+            } else {
+              console.log(`ℹ️ RAG NOT enabled - text length ${data.text?.length || 0} <= threshold ${data.ragThreshold || 2000}`);
+            }
           } else {
             setError(data.error || 'Failed to process file');
           }
@@ -197,12 +215,41 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  }, [uploadedFiles, onFilesProcessed, settings.model]);
+
+  // Expose methods to parent component
+  useImperativeHandle(ref, () => ({
+    clearFiles: () => {
+      setUploadedFiles([]);
+      setError(null);
+      setUploadStatus(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      onFilesProcessed([]);
+    },
+    processFiles,
+    isUploading: () => uploading
+  }), [processFiles, uploading, onFilesProcessed]);
+
+  // Handle file input selection
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      await processFiles(files);
+    }
   };
 
   const handleRemoveFile = (index: number) => {
     const newFiles = uploadedFiles.filter((_, i) => i !== index);
     setUploadedFiles(newFiles);
     onFilesProcessed(newFiles);
+  };
+
+  const handleSummarize = (file: FileAttachment) => {
+    if (onSummarize) {
+      onSummarize(file);
+    }
   };
 
   const handleButtonClick = () => {
@@ -226,13 +273,13 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
         style={{ display: 'none' }}
         disabled={disabled || uploading}
       />
-      
+
       <button
         type="button"
         className="file-upload-button"
         onClick={handleButtonClick}
         disabled={disabled || uploading}
-        title="Attach files"
+        title="Attach files (or drag & drop)"
       >
         {uploading ? <Loader2 size={20} className="spinning" /> : <Paperclip size={20} />}
       </button>
@@ -240,10 +287,36 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
       {uploadedFiles.length > 0 && (
         <div className="uploaded-files-list">
           {uploadedFiles.map((file, index) => (
-            <div key={index} className="file-chip">
+            <div key={index} className={`file-chip ${file.useRag ? 'rag-enabled' : ''} ${file.isEncrypted ? 'encrypted' : ''}`}>
               {file.isImage ? <Image size={14} /> : <FileText size={14} />}
               <span className="file-chip-name">{file.filename}</span>
               <span className="file-chip-size">({formatFileSize(file.size)})</span>
+              {/* Encryption indicator - shows lock icon for encrypted files */}
+              {file.isEncrypted && (
+                <span
+                  className="encryption-badge"
+                  title={`🔐 Encrypted with ${file.encryptionAlgorithm || 'AES-256-GCM'}`}
+                >
+                  <ShieldCheck size={12} />
+                </span>
+              )}
+              {file.useRag && (
+                <span className="rag-badge-small" title="RAG enabled for this document">
+                  <Database size={10} />
+                </span>
+              )}
+              {/* Summarize button - only for non-image files with text */}
+              {!file.isImage && file.text && (
+                <button
+                  type="button"
+                  className="file-chip-summarize"
+                  onClick={() => handleSummarize(file)}
+                  disabled={disabled}
+                  title="Summarize this document"
+                >
+                  <FileSearch size={14} />
+                </button>
+              )}
               <button
                 type="button"
                 className="file-chip-remove"

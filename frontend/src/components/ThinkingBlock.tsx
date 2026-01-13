@@ -6,7 +6,7 @@ interface ThinkingBlockProps {
 }
 
 export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ thinking }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   console.log('=== DEBUG: ThinkingBlock render ===');
   console.log('DEBUG: thinking prop:', thinking);

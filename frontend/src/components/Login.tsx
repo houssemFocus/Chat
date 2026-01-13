@@ -64,7 +64,7 @@ export const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
               <MessageCircle size={48} strokeWidth={2} />
               <Sparkles className="logo-sparkle" size={24} />
             </div>
-            <h1 className="brand-title">ChatApp</h1>
+            <h1 className="brand-title">Chatverse</h1>
           </div>
 
           <div className="brand-tagline">

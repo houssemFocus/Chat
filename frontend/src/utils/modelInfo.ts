@@ -32,10 +32,26 @@ const extractModelSize = (modelName: string): string | undefined => {
   return undefined;
 };
 
+// Special constant for auto-select mode
+export const AUTO_SELECT_MODEL = 'auto';
+
 // Model categorization and information
 export const getModelInfo = (modelName: string): ModelInfo => {
   const name = modelName.toLowerCase();
   const size = extractModelSize(modelName);
+
+  // Auto-Select Model (special case)
+  if (name === 'auto' || name === 'autoselect' || name === 'auto-select') {
+    return {
+      category: 'Smart Selection',
+      description: 'Automatically selects the optimal model based on your prompt',
+      icon: '✨',
+      badge: 'Auto',
+      size: undefined,
+      useCases: ['Optimal model for each task', 'Coding tasks → coding models', 'Reasoning → reasoning models', 'Images → vision models'],
+      capabilities: ['Prompt analysis', 'Task detection', 'Intelligent routing', 'Automatic optimization']
+    };
+  }
 
   // Reasoning Models
   if (name.includes('deepseek-r1') || name.includes('gpt-oss') || name.includes('thinking') || name.includes('k2-thinking')) {

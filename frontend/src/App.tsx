@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider } from './contexts/ChatContext';
 import { NotificationProvider } from './contexts/NotificationContext';
+import { MiniVerseProvider, useMiniVerse } from './contexts/MiniVerseContext';
 import { Sidebar } from './components/Sidebar';
 import { ChatContainer } from './components/ChatContainer';
 import { Settings } from './components/Settings';
@@ -10,7 +11,14 @@ import { Login } from './components/Login';
 import { Register } from './components/Register';
 import { AdminSetup } from './components/AdminSetup';
 import { SharedConversation } from './components/SharedConversation';
+import { MiniVerseSidebar } from './components/MiniVerseSidebar';
+import { MiniVerseChat } from './components/MiniVerseChat';
+import { MiniVerseSettings } from './components/MiniVerseSettings';
+import { ModelComparisonContainer } from './components/ModelComparisonContainer';
+import { MiniVerse } from './types';
 import './styles/App.css';
+
+type AppView = 'chat' | 'fileManager' | 'modelComparison';
 
 // Simple router to check if we're on a shared conversation page
 function useRouter() {
@@ -28,10 +36,61 @@ function useRouter() {
   return { path, isSharedPage, shareToken };
 }
 
+function MainApp() {
+  const { currentMiniVerse } = useMiniVerse();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [currentView, setCurrentView] = useState<AppView>('chat');
+  const [miniVerseSettingsOpen, setMiniVerseSettingsOpen] = useState(false);
+  const [editingMiniVerse, setEditingMiniVerse] = useState<MiniVerse | null>(null);
+
+  const handleOpenMiniVerseSettings = (mv?: MiniVerse) => {
+    setEditingMiniVerse(mv || null);
+    setMiniVerseSettingsOpen(true);
+  };
+
+  const handleCloseMiniVerseSettings = () => {
+    setMiniVerseSettingsOpen(false);
+    setEditingMiniVerse(null);
+  };
+
+  const renderMainContent = () => {
+    switch (currentView) {
+      case 'fileManager':
+        return <FileManager onClose={() => setCurrentView('chat')} />;
+      case 'modelComparison':
+        return <ModelComparisonContainer onBack={() => setCurrentView('chat')} />;
+      default:
+        return currentMiniVerse ? <MiniVerseChat /> : <ChatContainer />;
+    }
+  };
+
+  return (
+    <div className="app">
+      <Sidebar
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenFileManager={() => setCurrentView('fileManager')}
+        onCloseFileManager={() => setCurrentView('chat')}
+        onOpenModelComparison={() => setCurrentView('modelComparison')}
+        miniVerseSection={
+          <MiniVerseSidebar
+            onOpenMiniVerseSettings={handleOpenMiniVerseSettings}
+            onCreateMiniVerse={() => handleOpenMiniVerseSettings()}
+          />
+        }
+      />
+      {renderMainContent()}
+      <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <MiniVerseSettings
+        isOpen={miniVerseSettingsOpen}
+        onClose={handleCloseMiniVerseSettings}
+        editMiniVerse={editingMiniVerse}
+      />
+    </div>
+  );
+}
+
 function AppContent() {
   const { isAuthenticated, isLoading, setupRequired, user } = useAuth();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [fileManagerOpen, setFileManagerOpen] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
 
   console.log('🎯 APP - Render state:', { isAuthenticated, isLoading, setupRequired, user });
@@ -68,19 +127,9 @@ function AppContent() {
   return (
     <NotificationProvider>
       <ChatProvider>
-        <div className="app">
-          <Sidebar
-            onOpenSettings={() => setSettingsOpen(true)}
-            onOpenFileManager={() => setFileManagerOpen(true)}
-            onCloseFileManager={() => setFileManagerOpen(false)}
-          />
-          {fileManagerOpen ? (
-            <FileManager onClose={() => setFileManagerOpen(false)} />
-          ) : (
-            <ChatContainer />
-          )}
-          <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        </div>
+        <MiniVerseProvider>
+          <MainApp />
+        </MiniVerseProvider>
       </ChatProvider>
     </NotificationProvider>
   );

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Parallel Users Stress Test</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; margin: 20px; background: #1a1a2e; color: #eee; }
+        h1 { text-align: center; color: #00d9ff; }
+        .config-row { display: flex; gap: 15px; margin-bottom: 15px; align-items: center; flex-wrap: wrap; }
+        .config-row label { color: #888; font-size: 13px; }
+        .config-row input, .config-row select { padding: 10px; font-size: 14px; border-radius: 8px; border: 1px solid #444; background: #16213e; color: #fff; }
+        .config-row input[type="text"] { flex: 1; min-width: 200px; }
+        .config-row input[type="number"] { width: 80px; text-align: center; }
+        .config-row select { min-width: 180px; cursor: pointer; }
+        .controls { display: flex; gap: 15px; margin-bottom: 20px; align-items: center; flex-wrap: wrap; }
+        .controls input[type="text"] { flex: 1; min-width: 300px; padding: 12px; font-size: 14px; border-radius: 8px; border: 1px solid #444; background: #16213e; color: #fff; }
+        .controls input[type="number"] { width: 80px; padding: 12px; font-size: 14px; border-radius: 8px; border: 1px solid #444; background: #16213e; color: #fff; text-align: center; }
+        .controls button { padding: 12px 24px; font-size: 14px; cursor: pointer; border-radius: 8px; border: none; background: #00d9ff; color: #000; font-weight: bold; }
+        .controls button:hover { background: #00b8d4; }
+        .controls button:disabled { background: #555; cursor: not-allowed; }
+        .stats { background: #16213e; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; gap: 30px; flex-wrap: wrap; }
+        .stat { text-align: center; }
+        .stat-value { font-size: 24px; font-weight: bold; color: #00d9ff; }
+        .stat-label { font-size: 12px; color: #888; }
+        .users-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+        .user-box { background: #16213e; border-radius: 8px; padding: 12px; border: 1px solid #333; min-height: 120px; max-height: 200px; overflow-y: auto; }
+        .user-box.streaming { border-color: #00d9ff; box-shadow: 0 0 10px rgba(0,217,255,0.3); }
+        .user-box.done { border-color: #4caf50; }
+        .user-box.error { border-color: #f44336; }
+        .user-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: #888; }
+        .user-content { font-size: 13px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+        .user-timing { font-size: 11px; color: #666; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <h1>🚀 Parallel Users Stress Test</h1>
+
+    <div class="config-row">
+        <label>Backend URL: <input type="text" id="baseUrl" value="http://localhost:5000" style="width:220px;"></label>
+        <label>Model:
+            <select id="modelSelect">
+                <option value="gemma3:1b">gemma3:1b (loading...)</option>
+            </select>
+        </label>
+        <button onclick="loadModels()" style="padding:10px 16px;font-size:13px;background:#444;color:#fff;border:none;border-radius:8px;cursor:pointer;">🔄 Refresh Models</button>
+    </div>
+
+    <div class="controls">
+        <input type="text" id="prompt" placeholder="Enter your prompt..." value="Count from 1 to 5">
+        <label>Users: <input type="number" id="userCount" min="1" max="100" value="5"></label>
+        <button id="startBtn" onclick="startTest()">▶ Start Test</button>
+        <button onclick="stopTest()" style="background:#f44336;color:#fff;">⏹ Stop</button>
+    </div>
+    
+    <div class="stats">
+        <div class="stat"><div class="stat-value" id="activeCount">0</div><div class="stat-label">Active</div></div>
+        <div class="stat"><div class="stat-value" id="completedCount">0</div><div class="stat-label">Completed</div></div>
+        <div class="stat"><div class="stat-value" id="errorCount">0</div><div class="stat-label">Errors</div></div>
+        <div class="stat"><div class="stat-value" id="avgTime">-</div><div class="stat-label">Avg Time (s)</div></div>
+        <div class="stat"><div class="stat-value" id="avgTTFT">-</div><div class="stat-label">Avg TTFT (ms)</div></div>
+    </div>
+    
+    <div class="users-grid" id="usersGrid"></div>
+
+    <script>
+        let abortControllers = [];
+        let stats = { active: 0, completed: 0, errors: 0, times: [], ttfts: [] };
+
+        function getBaseUrl() {
+            return document.getElementById('baseUrl').value.replace(/\/$/, '');
+        }
+
+        function getSelectedModel() {
+            return document.getElementById('modelSelect').value;
+        }
+
+        async function loadModels() {
+            const select = document.getElementById('modelSelect');
+            const baseUrl = getBaseUrl();
+            try {
+                const response = await fetch(`${baseUrl}/api/models`);
+                if (!response.ok) throw new Error('Failed to fetch');
+                const data = await response.json();
+                select.innerHTML = '';
+                (data.models || []).forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.name || m.model;
+                    opt.textContent = m.name || m.model;
+                    select.appendChild(opt);
+                });
+                if (select.options.length === 0) {
+                    select.innerHTML = '<option value="gemma3:1b">gemma3:1b</option>';
+                }
+            } catch (e) {
+                console.error('Failed to load models:', e);
+                select.innerHTML = '<option value="gemma3:1b">gemma3:1b (offline)</option>';
+            }
+        }
+
+        // Load models on page load
+        window.addEventListener('DOMContentLoaded', loadModels);
+
+        function updateStats() {
+            document.getElementById('activeCount').textContent = stats.active;
+            document.getElementById('completedCount').textContent = stats.completed;
+            document.getElementById('errorCount').textContent = stats.errors;
+            document.getElementById('avgTime').textContent = stats.times.length ? (stats.times.reduce((a,b)=>a+b,0)/stats.times.length).toFixed(2) : '-';
+            document.getElementById('avgTTFT').textContent = stats.ttfts.length ? Math.round(stats.ttfts.reduce((a,b)=>a+b,0)/stats.ttfts.length) : '-';
+        }
+
+        function stopTest() {
+            abortControllers.forEach(c => c.abort());
+            abortControllers = [];
+            document.getElementById('startBtn').disabled = false;
+        }
+
+        async function startTest() {
+            const prompt = document.getElementById('prompt').value;
+            const userCount = parseInt(document.getElementById('userCount').value);
+            const model = getSelectedModel();
+            const baseUrl = getBaseUrl();
+            const grid = document.getElementById('usersGrid');
+
+            stopTest();
+            grid.innerHTML = '';
+            stats = { active: 0, completed: 0, errors: 0, times: [], ttfts: [] };
+            updateStats();
+            document.getElementById('startBtn').disabled = true;
+
+            // Create user boxes
+            for (let i = 0; i < userCount; i++) {
+                const box = document.createElement('div');
+                box.className = 'user-box';
+                box.id = `user-${i}`;
+                box.innerHTML = `<div class="user-header"><span>User ${i + 1}</span><span class="status">Waiting...</span></div><div class="user-content"></div><div class="user-timing"></div>`;
+                grid.appendChild(box);
+            }
+
+            // Start all requests in parallel
+            const promises = [];
+            for (let i = 0; i < userCount; i++) {
+                promises.push(runUserRequest(i, prompt, model, baseUrl));
+            }
+            await Promise.allSettled(promises);
+            document.getElementById('startBtn').disabled = false;
+        }
+
+        async function runUserRequest(userId, prompt, model, baseUrl) {
+            const box = document.getElementById(`user-${userId}`);
+            const content = box.querySelector('.user-content');
+            const status = box.querySelector('.status');
+            const timing = box.querySelector('.user-timing');
+
+            const controller = new AbortController();
+            abortControllers.push(controller);
+
+            const startTime = performance.now();
+            let firstTokenTime = null;
+            let accumulated = '';
+
+            stats.active++;
+            updateStats();
+            box.classList.add('streaming');
+            status.textContent = 'Streaming...';
+
+            try {
+                const response = await fetch(`${baseUrl}/api/chat/stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], model: model }),
+                    signal: controller.signal
+                });
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    for (const line of chunk.split('\n')) {
+                        if (line.startsWith('data: ') && line.slice(6) !== '[DONE]') {
+                            try {
+                                const parsed = JSON.parse(line.slice(6));
+                                if (parsed.content) {
+                                    if (!firstTokenTime) { firstTokenTime = performance.now(); stats.ttfts.push(firstTokenTime - startTime); }
+                                    accumulated += parsed.content;
+                                    content.textContent = accumulated;
+                                }
+                            } catch (e) {}
+                        }
+                    }
+                }
+                
+                const totalTime = (performance.now() - startTime) / 1000;
+                stats.times.push(totalTime);
+                stats.completed++;
+                box.classList.remove('streaming');
+                box.classList.add('done');
+                status.textContent = '✓ Done';
+                timing.textContent = `Time: ${totalTime.toFixed(2)}s | TTFT: ${firstTokenTime ? Math.round(firstTokenTime - startTime) : '-'}ms`;
+            } catch (e) {
+                if (e.name !== 'AbortError') {
+                    stats.errors++;
+                    box.classList.remove('streaming');
+                    box.classList.add('error');
+                    status.textContent = '✗ Error';
+                    content.textContent = e.message;
+                }
+            } finally {
+                stats.active--;
+                updateStats();
+            }
+        }
+    </script>
+</body>
+</html>
+

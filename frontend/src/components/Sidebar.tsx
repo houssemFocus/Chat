@@ -1,16 +1,128 @@
-import React from 'react';
-import { MessageSquarePlus, Trash2, Settings as SettingsIcon, FolderOpen, Share2 } from 'lucide-react';
+import React, { ReactNode, useState, useEffect, useRef, useCallback } from 'react';
+import { MessageSquarePlus, Trash2, Settings as SettingsIcon, FolderOpen, Share2, Menu, X, PanelLeftClose, PanelLeft } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useMiniVerse } from '../contexts/MiniVerseContext';
+import { useTranslation } from '../i18n';
 
 interface SidebarProps {
   onOpenSettings: () => void;
   onOpenFileManager: () => void;
   onCloseFileManager: () => void;
+  onOpenModelComparison?: () => void;
+  miniVerseSection?: ReactNode;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager }) => {
+const MIN_SIDEBAR_WIDTH = 180;
+const MAX_SIDEBAR_WIDTH = 500;
+const DEFAULT_SIDEBAR_WIDTH = 260;
+const COLLAPSED_WIDTH = 0;
+
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, onOpenModelComparison, miniVerseSection }) => {
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = localStorage.getItem('sidebarWidth');
+    return saved ? parseInt(saved, 10) : DEFAULT_SIDEBAR_WIDTH;
+  });
+  const [isCollapsed, setIsCollapsed] = useState(() => {
+    return localStorage.getItem('sidebarCollapsed') === 'true';
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
+
+  // Save sidebar width to localStorage
+  useEffect(() => {
+    if (!isCollapsed) {
+      localStorage.setItem('sidebarWidth', sidebarWidth.toString());
+    }
+  }, [sidebarWidth, isCollapsed]);
+
+  // Save collapsed state to localStorage
+  useEffect(() => {
+    localStorage.setItem('sidebarCollapsed', isCollapsed.toString());
+  }, [isCollapsed]);
+
+  // Handle resize drag
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  }, []);
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!isResizing) return;
+
+    const newWidth = e.clientX;
+    if (newWidth >= MIN_SIDEBAR_WIDTH && newWidth <= MAX_SIDEBAR_WIDTH) {
+      setSidebarWidth(newWidth);
+      if (isCollapsed) setIsCollapsed(false);
+    } else if (newWidth < MIN_SIDEBAR_WIDTH / 2) {
+      // Collapse if dragged very small
+      setIsCollapsed(true);
+    }
+  }, [isResizing, isCollapsed]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsResizing(false);
+  }, []);
+
+  // Add/remove mouse event listeners for resizing
+  useEffect(() => {
+    if (isResizing) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isResizing, handleMouseMove, handleMouseUp]);
+
+  const toggleCollapse = () => {
+    setIsCollapsed(!isCollapsed);
+  };
+
+  // Check if we're on mobile
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Close sidebar when clicking outside on mobile
+  useEffect(() => {
+    if (isMobileOpen && isMobile) {
+      const handleClickOutside = (e: MouseEvent) => {
+        const sidebar = document.querySelector('.sidebar');
+        const toggleBtn = document.querySelector('.mobile-menu-toggle');
+        if (sidebar && !sidebar.contains(e.target as Node) && !toggleBtn?.contains(e.target as Node)) {
+          setIsMobileOpen(false);
+        }
+      };
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [isMobileOpen, isMobile]);
+
+  const toggleMobileSidebar = () => {
+    setIsMobileOpen(!isMobileOpen);
+  };
+
+  const closeMobileSidebar = () => {
+    if (isMobile) {
+      setIsMobileOpen(false);
+    }
+  };
   const {
     conversations,
     currentConversation,
@@ -18,6 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
     selectConversation,
     deleteConversation,
   } = useChat();
+  const { selectMiniVerse: clearMiniVerse } = useMiniVerse();
   const { confirm, success, error } = useNotification();
   const { authToken } = useAuth();
 
@@ -26,19 +139,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
     const now = new Date();
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
 
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays === 0) return t.today;
+    if (diffDays === 1) return t.yesterday;
+    if (diffDays < 7) return `${diffDays} ${t.daysAgo}`;
     return date.toLocaleDateString();
   };
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     const confirmed = await confirm({
-      title: 'Delete Conversation',
-      message: 'Are you sure you want to delete this conversation? This action cannot be undone.',
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
+      title: t.deleteConversation,
+      message: t.deleteConversationMessage,
+      confirmText: t.delete,
+      cancelText: t.cancel,
       variant: 'danger',
     });
 
@@ -49,6 +162,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
 
   const handleSelectConversation = (id: string) => {
     onCloseFileManager(); // Close file manager when switching to a conversation
+    clearMiniVerse(null); // Clear Mini Verse selection to show regular chat
     selectConversation(id);
   };
 
@@ -103,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
         // Copy to clipboard with fallback
         const copied = await copyToClipboard(shareUrl);
         if (copied) {
-          success('Share link copied to clipboard!');
+          success(t.shareLinkCopied);
         } else {
           success(`Share link: ${shareUrl}`);
         }
@@ -116,72 +230,140 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
     }
   };
 
-  return (
-    <div className="sidebar">
-      <div className="sidebar-header">
-        <div className="sidebar-logo-container">
-          <h1 className="sidebar-title">ChatApp</h1>
-        </div>
-        <button
-          className="new-chat-button"
-          onClick={createNewConversation}
-          title="New Chat"
-        >
-          <MessageSquarePlus size={20} />
-          <span>New Chat</span>
-        </button>
-      </div>
+  const actualWidth = isCollapsed ? COLLAPSED_WIDTH : sidebarWidth;
 
-      <div className="conversations-list">
-        {conversations.map((conv) => (
-          <div
-            key={conv.id}
-            className={`conversation-item ${
-              currentConversation?.id === conv.id ? 'active' : ''
-            }`}
-            onClick={() => handleSelectConversation(conv.id)}
+  return (
+    <>
+      {/* Mobile menu toggle button */}
+      <button
+        className="mobile-menu-toggle"
+        onClick={toggleMobileSidebar}
+        aria-label="Toggle menu"
+      >
+        {isMobileOpen ? <X size={24} /> : <Menu size={24} />}
+      </button>
+
+      {/* Overlay for mobile */}
+      {isMobileOpen && isMobile && (
+        <div className="sidebar-overlay" onClick={() => setIsMobileOpen(false)} />
+      )}
+
+      {/* Desktop collapse toggle button - shown when sidebar is collapsed */}
+      {!isMobile && isCollapsed && (
+        <button
+          className="sidebar-expand-toggle"
+          onClick={toggleCollapse}
+          title="Expand sidebar"
+        >
+          <PanelLeft size={20} />
+        </button>
+      )}
+
+      <div
+        ref={sidebarRef}
+        className={`sidebar ${isMobileOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''} ${isResizing ? 'resizing' : ''}`}
+        style={!isMobile ? { width: actualWidth } : undefined}
+      >
+        <div className="sidebar-header">
+          <div className="sidebar-logo-container">
+            <h1 className="sidebar-title">Chatverse</h1>
+            {/* Close button for mobile inside sidebar */}
+            {isMobile ? (
+              <button
+                className="sidebar-close-button"
+                onClick={() => setIsMobileOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={20} />
+              </button>
+            ) : (
+              <button
+                className="sidebar-collapse-button"
+                onClick={toggleCollapse}
+                title="Collapse sidebar"
+              >
+                <PanelLeftClose size={18} />
+              </button>
+            )}
+          </div>
+          <button
+            className="new-chat-button"
+            onClick={() => { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); }}
+            title={t.newChat}
           >
-            <div className="conversation-content">
-              <div className="conversation-title">{conv.title}</div>
-              <div className="conversation-date">{formatDate(conv.updatedAt)}</div>
+            <MessageSquarePlus size={20} />
+            <span>{t.newChat}</span>
+          </button>
+        </div>
+
+        <div className="conversations-list">
+          {conversations.map((conv) => (
+            <div
+              key={conv.id}
+              className={`conversation-item ${
+                currentConversation?.id === conv.id ? 'active' : ''
+              }`}
+              onClick={() => { handleSelectConversation(conv.id); closeMobileSidebar(); }}
+            >
+              <div className="conversation-content">
+                <div className="conversation-title">{conv.title}</div>
+                <div className="conversation-date">{formatDate(conv.updatedAt)}</div>
+              </div>
+              <div className="conversation-actions">
+                <button
+                  className="share-button"
+                  onClick={(e) => handleShare(e, conv.id)}
+                  title={t.shareConversation}
+                >
+                  <Share2 size={16} />
+                </button>
+                <button
+                  className="delete-button"
+                  onClick={(e) => handleDelete(e, conv.id)}
+                  title={t.deleteConversation}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             </div>
-            <div className="conversation-actions">
-              <button
-                className="share-button"
-                onClick={(e) => handleShare(e, conv.id)}
-                title="Share conversation"
-              >
-                <Share2 size={16} />
-              </button>
-              <button
-                className="delete-button"
-                onClick={(e) => handleDelete(e, conv.id)}
-                title="Delete conversation"
-              >
-                <Trash2 size={16} />
-              </button>
+          ))}
+          {conversations.length === 0 && (
+            <div className="empty-state">
+              <p>{t.noConversationsYet}</p>
+              <p className="empty-state-hint">{t.clickNewChatToStart}</p>
             </div>
-          </div>
-        ))}
-        {conversations.length === 0 && (
-          <div className="empty-state">
-            <p>No conversations yet</p>
-            <p className="empty-state-hint">Click "New Chat" to start</p>
-          </div>
+          )}
+        </div>
+
+        {miniVerseSection}
+
+        <div className="sidebar-footer">
+          <button className="settings-button" onClick={() => { onOpenFileManager(); closeMobileSidebar(); }}>
+            <FolderOpen size={20} />
+            <span>{t.myFiles}</span>
+          </button>
+          {onOpenModelComparison && (
+            <button className="settings-button" onClick={() => { onOpenModelComparison(); closeMobileSidebar(); }} title="Compare AI Models">
+              <span style={{ fontSize: '18px' }}>🔬</span>
+              <span>Compare Models</span>
+            </button>
+          )}
+          <button className="settings-button" onClick={() => { onOpenSettings(); closeMobileSidebar(); }}>
+            <SettingsIcon size={20} />
+            <span>{t.settings}</span>
+          </button>
+        </div>
+
+        {/* Resize handle */}
+        {!isMobile && !isCollapsed && (
+          <div
+            className="sidebar-resize-handle"
+            onMouseDown={handleMouseDown}
+            title="Drag to resize"
+          />
         )}
       </div>
-
-      <div className="sidebar-footer">
-        <button className="settings-button" onClick={onOpenFileManager}>
-          <FolderOpen size={20} />
-          <span>My Files</span>
-        </button>
-        <button className="settings-button" onClick={onOpenSettings}>
-          <SettingsIcon size={20} />
-          <span>Settings</span>
-        </button>
-      </div>
-    </div>
+    </>
   );
 };
 

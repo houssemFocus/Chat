@@ -4,7 +4,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download } from 'lucide-react';
+import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download, Zap, Database, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { Message } from '../types';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -14,12 +14,15 @@ import { ThinkingBlock } from './ThinkingBlock';
 
 interface ChatMessageProps {
   message: Message;
+  model?: string;
+  conversationId?: string;
 }
 
-export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
+export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conversationId }) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [showSaveMenu, setShowSaveMenu] = useState(false);
+  const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const saveMenuRef = useRef<HTMLDivElement>(null);
   const messageContentRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +61,38 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
     navigator.clipboard.writeText(message.content);
     setCopiedMessage(true);
     setTimeout(() => setCopiedMessage(false), 2000);
+  };
+
+  const handleFeedback = async (rating: 'good' | 'bad') => {
+    // If already gave same feedback, toggle it off
+    if (feedback === rating) {
+      setFeedback(null);
+      return;
+    }
+
+    setFeedback(rating);
+
+    try {
+      const response = await fetch('/api/feedback', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messageId: message.id,
+          rating,
+          model: model || 'unknown',
+          conversationId: conversationId || '',
+        }),
+      });
+
+      if (!response.ok) {
+        console.error('Failed to submit feedback');
+      }
+    } catch (error) {
+      console.error('Error submitting feedback:', error);
+    }
   };
 
   const handleSaveAsPDF = async () => {
@@ -617,10 +652,16 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
                     </div>
                   </div>
                 ) : (
-                  <div className="message-attachment">
+                  <div className={`message-attachment ${file.useRag ? 'rag-enabled' : ''}`}>
                     <FileText size={14} />
                     <span className="attachment-name">{file.filename}</span>
                     <span className="attachment-size">({formatFileSize(file.size)})</span>
+                    {file.useRag && (
+                      <span className="rag-badge" title="Using RAG (Retrieval Augmented Generation) for semantic search">
+                        <Database size={12} />
+                        RAG
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -693,8 +734,38 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
                     </code>
                   );
                 },
-                // Enhanced link rendering
+                // Enhanced link rendering with download support
                 a({ href, children, ...props }: any) {
+                  // Check if this is a download link from the document generator
+                  const isDownloadLink = href && (
+                    href.startsWith('/api/download/') ||
+                    href.includes('/api/download/')
+                  );
+
+                  if (isDownloadLink) {
+                    // Use relative URL - Caddy/proxy will route /api/* to the backend
+                    // Extract just the /api/download/... path if it's a full URL
+                    let downloadUrl = href;
+                    if (href.includes('/api/download/')) {
+                      const match = href.match(/\/api\/download\/[a-zA-Z0-9]+/);
+                      if (match) {
+                        downloadUrl = match[0];
+                      }
+                    }
+
+                    return (
+                      <a
+                        href={downloadUrl}
+                        className="download-link"
+                        download
+                        {...props}
+                      >
+                        <Download size={14} />
+                        <span>{children}</span>
+                      </a>
+                    );
+                  }
+
                   return (
                     <a
                       href={href}
@@ -726,6 +797,46 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
             >
               {contentToDisplay}
             </ReactMarkdown>
+          </div>
+        )}
+        {/* Token Usage Display for assistant messages */}
+        {message.role === 'assistant' && message.tokenUsage && !message.isStreaming && (
+          <div className="token-usage">
+            <Zap size={12} className="token-icon" />
+            <span className="token-label">Tokens:</span>
+            <span className="token-stat">
+              <span className="token-value">{message.tokenUsage.prompt_tokens.toLocaleString()}</span>
+              <span className="token-type">in</span>
+            </span>
+            <span className="token-separator">•</span>
+            <span className="token-stat">
+              <span className="token-value">{message.tokenUsage.completion_tokens.toLocaleString()}</span>
+              <span className="token-type">out</span>
+            </span>
+            <span className="token-separator">•</span>
+            <span className="token-stat">
+              <span className="token-value token-total">{message.tokenUsage.total_tokens.toLocaleString()}</span>
+              <span className="token-type">total</span>
+            </span>
+          </div>
+        )}
+        {/* Feedback Buttons for assistant messages */}
+        {message.role === 'assistant' && !message.isStreaming && (
+          <div className="feedback-buttons">
+            <button
+              className={`feedback-button ${feedback === 'good' ? 'active good' : ''}`}
+              onClick={() => handleFeedback('good')}
+              title="Good response"
+            >
+              <ThumbsUp size={14} />
+            </button>
+            <button
+              className={`feedback-button ${feedback === 'bad' ? 'active bad' : ''}`}
+              onClick={() => handleFeedback('bad')}
+              title="Bad response"
+            >
+              <ThumbsDown size={14} />
+            </button>
           </div>
         )}
       </div>

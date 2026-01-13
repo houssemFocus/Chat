@@ -46,6 +46,19 @@ chmod 600 /etc/nginx/ssl/key.pem
 chmod 644 /etc/nginx/ssl/cert.pem
 
 echo ""
+echo "📦 Deploying frontend build..."
+
+# Create web directory and copy frontend build
+mkdir -p /var/www/chatapp
+if [ -d "$PROJECT_DIR/frontend/dist" ]; then
+    cp -r "$PROJECT_DIR/frontend/dist/"* /var/www/chatapp/
+    echo "✅ Frontend deployed to /var/www/chatapp"
+else
+    echo "❌ Frontend build not found! Run 'cd frontend && npm run build' first."
+    exit 1
+fi
+
+echo ""
 echo "⚙️  Configuring Nginx..."
 
 # Copy config

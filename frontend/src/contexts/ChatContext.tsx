@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Conversation, Message, Settings } from '../types';
+import { Conversation, Message, Settings, TokenUsage, ToolUsage } from '../types';
 import { useAuth } from './AuthContext';
 
 interface ChatContextType {
@@ -13,7 +13,7 @@ interface ChatContextType {
   addMessage: (message: Message) => void;
   addMessages: (messages: Message[]) => void;
   updateLastMessage: (content: string) => void;
-  updateMessageById: (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean }) => void;
+  updateMessageById: (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }) => void;
   saveCompletedMessage: (conversationId: string, message: Message) => Promise<void>;
   updateSettings: (settings: Partial<Settings>) => void;
   clearCurrentConversation: () => void;
@@ -32,8 +32,13 @@ const DEFAULT_SETTINGS: Settings = {
   baseUrl: 'http://localhost:11434',
   model: 'gpt-oss:latest',
   theme: 'light',
+  language: 'en', // Default: English
   webSearch: false,
   temperature: 0.3, // Default: Focused
+  agenticMode: false, // Use Google ADK agentic mode
+  inferenceBackend: 'ollama', // Default: Ollama
+  vllmBaseUrl: 'http://localhost:8000/v1', // Default vLLM server URL
+  vllmModel: 'Qwen/Qwen3-32B-AWQ', // Default vLLM model
 };
 
 // Helper function to get auth headers
@@ -175,16 +180,23 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         method: 'DELETE',
       }));
 
-      if (response.ok) {
+      // Remove from UI regardless of response status
+      // This handles: success, 404 (already deleted/never existed), etc.
+      if (response.ok || response.status === 404) {
         setConversations(prev => prev.filter(c => c.id !== id));
         if (currentConversation?.id === id) {
           setCurrentConversation(null);
         }
       } else {
-        console.error('Failed to delete conversation');
+        console.error('Failed to delete conversation:', response.status);
       }
     } catch (error) {
       console.error('Error deleting conversation:', error);
+      // Still try to remove from UI on network errors for better UX
+      setConversations(prev => prev.filter(c => c.id !== id));
+      if (currentConversation?.id === id) {
+        setCurrentConversation(null);
+      }
     }
   };
 
@@ -466,7 +478,7 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     console.log('Message updated successfully');
   };
 
-  const updateMessageById = (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean }) => {
+  const updateMessageById = (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }) => {
     console.log('updateMessageById called:', messageId, 'updates:', updates);
 
     setCurrentConversation(prev => {

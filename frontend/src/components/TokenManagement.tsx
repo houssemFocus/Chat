@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Copy, Check, Key, Users, Calendar } from 'lucide-react';
+import { Plus, Trash2, Copy, Check, Key, Users, Calendar, MessageSquare, Clock, Shield } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import '../styles/TokenManagement.css';
@@ -13,6 +13,12 @@ interface Token {
   used_by_username: string | null;
   used_at: string | null;
   is_active: boolean;
+  // User statistics (when token is used)
+  user_last_login: string | null;
+  user_created_at: string | null;
+  user_is_admin: boolean | null;
+  user_conversation_count: number | null;
+  user_message_count: number | null;
 }
 
 export const TokenManagement: React.FC = () => {
@@ -200,12 +206,66 @@ export const TokenManagement: React.FC = () => {
                       by {token.created_by_username}
                     </span>
                   )}
-                  {token.used_by && (
-                    <span className="token-meta-item used-badge">
-                      Used by {token.used_by_username} on {formatDate(token.used_at!)}
-                    </span>
-                  )}
                 </div>
+
+                {/* User info section when token is used */}
+                {token.used_by && (
+                  <div className="token-user-info" style={{
+                    marginTop: '12px',
+                    padding: '12px',
+                    background: 'var(--bg-secondary)',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-color)'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '8px',
+                      fontWeight: 600,
+                      color: 'var(--text-primary)'
+                    }}>
+                      <Users size={16} />
+                      <span>{token.used_by_username}</span>
+                      {token.user_is_admin && (
+                        <span style={{
+                          background: 'var(--accent-primary)',
+                          color: 'white',
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          fontSize: '11px'
+                        }}>
+                          <Shield size={10} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    <div style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '16px',
+                      fontSize: '13px',
+                      color: 'var(--text-secondary)'
+                    }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Calendar size={14} />
+                        Registered: {formatDate(token.used_at!)}
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={14} />
+                        Last login: {token.user_last_login ? formatDate(token.user_last_login) : 'Never'}
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <MessageSquare size={14} />
+                        {token.user_conversation_count || 0} conversations
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <MessageSquare size={14} />
+                        {token.user_message_count || 0} messages
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
               {!token.used_by && (
                 <button

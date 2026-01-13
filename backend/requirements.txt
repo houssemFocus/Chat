@@ -3,9 +3,19 @@ flask-cors==4.0.0
 ollama>=0.6.0
 python-dotenv==1.0.0
 
-# LangChain for better LLM integration
-langchain>=0.1.0
-langchain-ollama>=0.1.0
+# LangChain for better LLM integration (2025 latest)
+langchain>=0.3.0
+langchain-ollama>=0.2.0
+langchain-community>=0.3.0
+langchain-core>=0.3.0
+
+# RAG / Vector Store (2025 latest approach)
+langchain-chroma>=0.1.4
+chromadb>=0.5.0
+sentence-transformers>=3.0.0
+
+# Text splitting and processing
+langchain-text-splitters>=0.3.0
 
 # File processing libraries
 PyPDF2==3.0.1
@@ -18,3 +28,13 @@ pandas==2.1.4
 # Web search
 tavily-python
 
+# URL scraping
+beautifulsoup4>=4.12.0
+requests>=2.31.0
+
+# Google ADK with LiteLLM for local models
+google-adk
+litellm
+
+# Document generation
+reportlab>=4.0.0

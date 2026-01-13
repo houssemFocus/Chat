@@ -78,7 +78,7 @@ export const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
               <MessageCircle size={48} strokeWidth={2} />
               <Sparkles className="logo-sparkle" size={24} />
             </div>
-            <h1 className="brand-title">ChatApp</h1>
+            <h1 className="brand-title">Chatverse</h1>
           </div>
 
           <div className="brand-tagline">
@@ -187,18 +187,21 @@ export const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
           <div className="form-group">
             <label htmlFor="reg-token">
               <Key size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }} />
-              Authentication Token
+              Registration Token
             </label>
             <input
               id="reg-token"
-              type="password"
+              type="text"
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              placeholder="Enter your authentication token"
+              placeholder="Enter your registration token from admin"
               required
               autoComplete="off"
               disabled={isLoading}
             />
+            <p className="form-hint" style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              Get this token from your administrator
+            </p>
           </div>
 
               <button
