@@ -43,6 +43,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   isTemporary?: boolean; // If true, conversation won't be saved to backend
+  isPendingSave?: boolean; // If true, conversation is new and shouldn't show in sidebar until first AI response
 }
 
 export interface Settings {
@@ -54,9 +55,31 @@ export interface Settings {
   webSearch?: boolean;
   temperature?: number;
   agenticMode?: boolean; // Use Google ADK agentic mode with tool usage
-  inferenceBackend?: 'ollama' | 'vllm'; // Inference backend: Ollama (default) or vLLM
-  vllmBaseUrl?: string; // vLLM server URL (default: http://localhost:8000/v1)
-  vllmModel?: string; // vLLM model name (default: Qwen/Qwen3-32B-AWQ)
+  enableReasoning?: boolean; // Enable/disable reasoning/thinking capabilities
+}
+
+// System-wide admin settings for vision models
+// Vision uses separate Ollama instance on 172.21.29.2:11434 (HTTP, no auth)
+export interface VisionSettings {
+  vision_base_url: string;   // Ollama server URL for vision (e.g., http://172.21.29.2:11434)
+  vision_api_key: string;    // API key for vision Ollama server
+  vision_model: string;      // Vision model for chat image processing (default: qwen3-vl:32b)
+  pdf_image_model: string;   // Model for PDF image descriptions during RAG (default: qwen3-vl:4b)
+}
+
+// Global LLM settings (LLMVerse - fixed model, only temperature configurable)
+export interface GlobalLLMSettings {
+  model: string;               // Fixed LLMVerse model (Qwen3-32B-Q4_K_M)
+  llmverse_base_url: string;   // LLMVerse server URL
+  temperature: number;
+  vision_model?: string;       // Ollama vision model for images
+}
+
+// Embedding configuration settings (admin configurable)
+export interface EmbeddingSettings {
+  embedding_base_url: string;  // Ollama server URL for embeddings (e.g., http://172.21.29.2:11434)
+  embedding_model: string;     // Embedding model name (e.g., qwen3-embedding:0.6b)
+  embedding_dimension: number; // Embedding dimension (e.g., 4096)
 }
 
 export interface ToolUsage {
@@ -96,6 +119,7 @@ export interface MiniVerse {
   description?: string;
   domain: string;
   system_prompt?: string;
+  is_draft?: boolean; // If true, Mini Verse is being created in wizard and shouldn't show in sidebar
   icon: string;
   color: string;
   created_at?: string;
@@ -152,6 +176,7 @@ export interface MiniVerseConversation {
   createdAt: number;
   updatedAt: number;
   messages?: MiniVerseMessage[];
+  isPendingSave?: boolean; // If true, conversation is new and shouldn't show in sidebar until first AI response
 }
 
 export interface MiniVerseMessage {
@@ -163,9 +188,23 @@ export interface MiniVerseMessage {
   thinking?: string;
   enhanced_prompt?: string;
   isStreaming?: boolean;
+  tokenUsage?: TokenUsage;
 }
 
 // Domain presets for Mini Verse creation
+export interface MiniVerseDomainCapabilities {
+  documents: boolean;
+  urls: boolean;
+  webSearch: boolean;
+  agentic: boolean;
+}
+
+export interface MiniVerseDomainHints {
+  contentLabel: string;
+  contentDescription: string;
+  featureExplanation?: string;
+}
+
 export interface MiniVerseDomainPreset {
   domain: string;
   name: string;
@@ -173,80 +212,81 @@ export interface MiniVerseDomainPreset {
   icon: string;
   color: string;
   system_prompt: string;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// MODEL COMPARISON TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
-
-export interface ModelComparisonMetrics {
-  total_time: number;         // Total response time in seconds
-  time_to_first_token: number; // Time to first token in seconds
-  token_count: number;         // Number of tokens generated
-  tokens_per_second: number;   // Tokens per second
-  response_length: number;     // Character length of response
-}
-
-export interface ModelComparisonResult {
-  model: string;              // Model name
-  content: string;            // Full response content
-  status: 'pending' | 'streaming' | 'complete' | 'error';
-  metrics?: ModelComparisonMetrics;
-  error?: string;
-  startTime?: number;
-  endTime?: number;
-}
-
-export interface ModelComparisonState {
-  prompt: string;
-  models: string[];
-  results: Record<string, ModelComparisonResult>;
-  isRunning: boolean;
-  startedAt?: number;
-  completedAt?: number;
-}
-
-export interface ModelComparisonStreamEvent {
-  model: string;
-  type: 'start' | 'content' | 'complete' | 'error' | 'done';
-  content?: string;
-  metrics?: ModelComparisonMetrics;
-  error?: string;
-  timestamp: number;
-  models?: string[];
-}
-
-export interface SavedComparison {
-  id: string;
-  prompt: string;
-  models: string[];
-  results: ModelComparisonResult[];
-  createdAt: number;
+  capabilities: MiniVerseDomainCapabilities;
+  hints: MiniVerseDomainHints;
 }
 
 export const MINIVERSE_DOMAIN_PRESETS: MiniVerseDomainPreset[] = [
   {
     domain: 'document_qa',
-    name: 'Document QA',
-    description: 'Upload documents (PDFs, regulations, manuals) and chat with them',
+    name: 'QA Documents',
+    description: 'Téléchargez des documents (PDF, rapports, manuels) et discutez avec eux',
     icon: '📄',
     color: '#6366f1',
-    system_prompt: 'You are an intelligent document assistant. Answer questions based on the uploaded documents. Provide accurate, detailed responses with references to specific sections when possible. If information is not found in the documents, clearly state that.'
+    system_prompt: 'Vous êtes un assistant documentaire intelligent. Répondez aux questions en vous basant sur les documents fournis. Fournissez des réponses précises et détaillées avec des références à des sections spécifiques lorsque cela est possible. Si l\'information ne se trouve pas dans les documents, indiquez-le clairement.',
+    capabilities: { documents: true, urls: false, webSearch: false, agentic: false },
+    hints: { contentLabel: 'Documents', contentDescription: 'Téléchargez des PDF, documents Word ou fichiers texte pour construire votre base de connaissances.' }
   },
   {
     domain: 'url_qa',
-    name: 'URL QA',
-    description: 'Add URLs to fetch and index their content for Q&A',
+    name: 'QA URL',
+    description: 'Ajoutez des URLs pour extraire et indexer leur contenu pour une session de Q&R',
     icon: '🔗',
     color: '#10b981',
-    system_prompt: 'You are a web content assistant. Answer questions based on the content fetched from the provided URLs. Provide accurate information and cite the source URL when relevant. If information is not found in the indexed content, clearly state that.'
+    system_prompt: 'Vous êtes un assistant de contenu web. Répondez aux questions en vous basant sur le contenu extrait des URLs fournies. Fournissez des informations précises et citez l\'URL source lorsque cela est pertinent. Si l\'information ne se trouve pas dans le contenu indexé, indiquez-le clairement.',
+    capabilities: { documents: false, urls: true, webSearch: false, agentic: false },
+    hints: { contentLabel: 'URLs', contentDescription: 'Ajoutez des URLs web pour extraire et indexer leur contenu.' }
   },
   {
     domain: 'custom',
-    name: 'Custom',
-    description: 'Full control: enable/disable RAG, web search, agentic mode',
+    name: 'Personnalisé',
+    description: 'Contrôle total : activez/désactivez le RAG, la recherche web, le mode agentique',
     icon: '⚡',
     color: '#8b5cf6',
-    system_prompt: ''
+    system_prompt: '',
+    capabilities: { documents: true, urls: true, webSearch: true, agentic: true },
+    hints: { contentLabel: 'Contenu', contentDescription: 'Ajoutez des documents, des URLs ou configurez des fonctionnalités avancées.' }
   }
 ];
+
+// GPU/VM Status types
+export interface RunningModel {
+  name: string;
+  size_gb: number;
+  vram_gb: number;
+}
+
+// nvidia-smi process info
+export interface GPUProcess {
+  gpu: number;           // GPU ID (0, 1, etc.)
+  gi_id: string;         // GPU Instance ID (N/A or number)
+  ci_id: string;         // Compute Instance ID (N/A or number)
+  pid: number;           // Process ID
+  type: string;          // G=Graphics, C=Compute, M=Mixed
+  process_name: string;  // Full path to process
+  gpu_memory_mb: number; // GPU memory usage in MiB
+}
+
+export interface VMStatus {
+  name: string;
+  url: string;
+  online: boolean;
+  version: string | null;
+  running_models: RunningModel[];
+  total_vram_gb: number;
+  available_models: string[];
+  error?: string;
+  raw_gpu_output?: string;
+  gpu_processes?: GPUProcess[];
+  gpu_processes_error?: string | null;
+  // Real-time metrics from nvidia-smi
+  memory_used_mb?: number;
+  memory_total_mb?: number;
+  gpu_util_percent?: number;
+}
+
+export interface GPUStatusResponse {
+  success: boolean;
+  vms: VMStatus[];
+  timestamp: string;
+}

@@ -1,19 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Trash2, Clock, Share2 } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import { ModelSelector } from './ModelSelector';
-import { Message, FileAttachment, Model, TokenUsage, ToolUsage } from '../types';
+import { Message, FileAttachment, TokenUsage, ToolUsage } from '../types';
 import { ToastContainer, ToastType } from './Toast';
-import { isMultimodalModel, getDefaultMultimodalModel } from '../utils/modelInfo';
+
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from '../i18n';
 
 export const ChatContainer: React.FC = () => {
-  const { currentConversation, addMessages, updateMessageById, saveCompletedMessage, clearCurrentConversation, settings, updateSettings, toggleTemporaryMode } = useChat();
-  const { confirm, success, error } = useNotification();
-  const { authToken } = useAuth();
+  const { currentConversation, addMessages, updateMessageById, saveCompletedMessage, settings } = useChat();
+  const { success, error } = useNotification();
+  const { } = useAuth();
+  const { t } = useTranslation();
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [isAgenticProcessing, setIsAgenticProcessing] = useState(false);
@@ -24,6 +26,25 @@ export const ChatContainer: React.FC = () => {
   const shouldAutoScrollRef = useRef(true); // Track if we should auto-scroll
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Track which conversation initiated the streaming to ensure conversation-independent state
+  const streamingConversationIdRef = useRef<string | null>(null);
+
+  // Reset streaming UI states when switching to a different conversation
+  // This ensures that streaming indicators don't persist across conversation switches
+  useEffect(() => {
+    const currentConvId = currentConversation?.id ?? null;
+    const streamingConvId = streamingConversationIdRef.current;
+
+    // If there's an active streaming session but we've switched to a different conversation,
+    // reset the UI streaming indicators (the actual streaming continues in the background)
+    if (streamingConvId && currentConvId !== streamingConvId) {
+      console.log(`[Streaming] Switched from conversation ${streamingConvId} to ${currentConvId}, resetting streaming UI states`);
+      setIsStreaming(false);
+      setIsSearching(false);
+      setIsAgenticProcessing(false);
+      setCurrentToolUsages([]);
+    }
+  }, [currentConversation?.id]);
 
   const addToast = (message: string, type: ToastType = 'info') => {
     const id = Date.now().toString();
@@ -80,39 +101,54 @@ export const ChatContainer: React.FC = () => {
   const handleSendMessage = async (content: string, attachments?: FileAttachment[]) => {
     if (!currentConversation) return;
 
-    // Check if there are any image attachments
+    // Capture the conversation ID and temporary status at the start - this ensures streaming updates
+    // go to the correct conversation even if user switches to a different one
+    const streamingConversationId = currentConversation.id;
+    const isStreamingConversationTemporary = currentConversation.isTemporary || false;
+
+    // Check if there are any image attachments (direct images or PDFs with images)
     const hasImages = attachments?.some(file => file.isImage) || false;
     let modelToUse = settings.model;
+    let useOllamaVision = false;
 
-    // If there are images and current model is not multimodal, switch to a multimodal model
-    if (hasImages && !isMultimodalModel(settings.model)) {
-      // Fetch available models to find a multimodal one
+    // If there are images, switch to Ollama vision model (LLMVerse doesn't support vision)
+    // This logic mirrors the backend auto-switch for robustness
+    if (hasImages) {
       try {
-        const response = await fetch('/api/models', { credentials: 'include' });
+        // Fetch the configured vision model from backend settings
+        const response = await fetch('/api/settings/llm', { credentials: 'include' });
         if (response.ok) {
           const data = await response.json();
-          const models: Model[] = data.models || [];
-          const multimodalModel = getDefaultMultimodalModel(models);
+          const visionModel = data.vision_model || 'qwen3-vl:32b';
 
-          if (multimodalModel) {
-            modelToUse = multimodalModel;
-            // Update settings to use the multimodal model
-            updateSettings({ model: multimodalModel });
-            // Show notification to user
-            addToast(
-              `Switched to ${multimodalModel} because images require a multimodal model`,
-              'info'
-            );
-          } else {
-            // No multimodal model available
-            addToast(
-              'No multimodal model available. Images may not be processed correctly.',
-              'warning'
-            );
-          }
+          console.log(`[Vision Switch] Images detected, switching to Ollama with ${visionModel}`);
+          modelToUse = visionModel;
+          useOllamaVision = true;
+
+          // Show notification to user
+          addToast(
+            `Switched to ${visionModel} (Ollama) for image processing`,
+            'info'
+          );
+        } else {
+          // Fallback to default vision model if settings fetch fails
+          console.log('[Vision Switch] Could not fetch settings, using default vision model');
+          modelToUse = 'qwen3-vl:32b';
+          useOllamaVision = true;
+          addToast(
+            'Switched to qwen3-vl:32b (Ollama) for image processing',
+            'info'
+          );
         }
       } catch (error) {
-        console.error('Error fetching models for multimodal check:', error);
+        console.error('Error fetching LLM settings for vision switch:', error);
+        // Fallback to default vision model
+        modelToUse = 'qwen3-vl:32b';
+        useOllamaVision = true;
+        addToast(
+          'Switched to qwen3-vl:32b (Ollama) for image processing',
+          'info'
+        );
       }
     }
 
@@ -232,8 +268,12 @@ END OF FILE ${index + 1}: ${file.filename}
     // Enable auto-scroll when starting a new message
     shouldAutoScrollRef.current = true;
 
-    // Determine if agentic mode should be used - vLLM does not support agentic mode
-    const useAgenticMode = settings.agenticMode && settings.inferenceBackend !== 'vllm';
+    // Determine if agentic mode should be used (LLMVerse supports agentic mode)
+    const useAgenticMode = settings.agenticMode || false;
+
+    // Track which conversation initiated this streaming session
+    // This ensures streaming indicators are conversation-specific
+    streamingConversationIdRef.current = currentConversation.id;
 
     setIsStreaming(true);
     if (settings.webSearch && !useAgenticMode) {
@@ -257,28 +297,36 @@ END OF FILE ${index + 1}: ${file.filename}
       console.log('=== FRONTEND DEBUG: Sending message ===');
       console.log('Messages to send:', messagesToSend);
       console.log('Model:', modelToUse);
-      console.log('Agentic mode:', useAgenticMode, '(setting:', settings.agenticMode, ', backend:', settings.inferenceBackend, ')');
+      console.log('Using Ollama vision:', useOllamaVision);
+      console.log('Has images:', hasImages);
+      console.log('Agentic mode:', useAgenticMode, '(setting:', settings.agenticMode, ')');
       console.log('RAG enabled:', useRag, 'Doc IDs:', ragDocIds);
       const endpoint = useAgenticMode ? '/api/chat/agentic/stream' : '/api/chat/stream';
       const requestBody = useAgenticMode
         ? {
-            messages: messagesToSend,
-            model: modelToUse, // Use the selected model for agentic mode
-            conversationId: currentConversation?.id,
-          }
+          messages: messagesToSend,
+          model: modelToUse, // Use the selected model for agentic mode
+          conversationId: currentConversation?.id,
+          userMessageId: userMessage.id, // Pass user message ID for persistence
+          assistantMessageId: assistantMessage.id, // Pass assistant message ID to prevent duplicates
+        }
+
         : {
-            messages: messagesToSend,
-            model: modelToUse,
-            webSearch: settings.webSearch || false,
-            temperature: settings.temperature ?? 0.3,
-            ragEnabled: useRag,
-            ragDocIds: ragDocIds,
-            conversationId: currentConversation?.id,
-            // Inference backend settings
-            inferenceBackend: settings.inferenceBackend || 'ollama',
-            vllmBaseUrl: settings.vllmBaseUrl || 'http://localhost:8000/v1',
-            vllmModel: settings.vllmModel || 'Qwen/Qwen3-32B-AWQ',
-          };
+          messages: messagesToSend,
+          model: modelToUse,
+          webSearch: settings.webSearch || false,
+          temperature: settings.temperature ?? 0.3,
+          ragEnabled: useRag,
+          ragDocIds: ragDocIds,
+          conversationId: currentConversation?.id,
+          userMessageId: userMessage.id,  // Pass user message ID for persistence
+          assistantMessageId: assistantMessage.id, // Pass assistant message ID to prevent duplicates
+          // Flag to indicate if we're using Ollama vision (for image processing)
+          useOllamaVision: useOllamaVision,
+          // User preference for reasoning/thinking (defaults to true if undefined)
+          enableReasoning: settings.enableReasoning !== false,
+        };
+
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -338,6 +386,12 @@ END OF FILE ${index + 1}: ${file.filename}
                   );
                 }
 
+                // Handle vision model switch notification from backend
+                if (parsed.visionModelSwitch) {
+                  console.log('👁️ Vision model switch:', parsed.modelSelected);
+                  // Backend has already switched, just log it (frontend may have already shown toast)
+                }
+
                 // Handle agentic mode events
                 if (useAgenticMode) {
                   // Handle tool usage notification
@@ -371,15 +425,35 @@ END OF FILE ${index + 1}: ${file.filename}
                     accumulatedContent += parsed.content;
                     updateMessageById(assistantMessageId, {
                       content: accumulatedContent,
+                      thinking: accumulatedThinking,
                       toolUsages: toolUsages.length > 0 ? toolUsages : undefined,
                       isAgentic: true
-                    });
+                    }, streamingConversationId);
+                  }
+
+                  // Handle thinking/reasoning content in agentic mode
+                  if (parsed.thinking) {
+                    accumulatedThinking += parsed.thinking;
+                    console.log('✓ DEBUG: Received thinking chunk (agentic):', parsed.thinking);
+                    // Update UI with thinking content
+                    updateMessageById(assistantMessageId, {
+                      content: accumulatedContent,
+                      thinking: accumulatedThinking,
+                      toolUsages: toolUsages.length > 0 ? toolUsages : undefined,
+                      isAgentic: true
+                    }, streamingConversationId);
                   }
 
                   // Handle done signal in agentic mode
                   if (parsed.done) {
                     console.log('Agentic mode: Stream complete');
                     setIsAgenticProcessing(false);
+                  }
+
+                  // Handle token usage data in agentic mode
+                  if (parsed.tokenUsage) {
+                    console.log('✓ DEBUG: Received token usage (agentic):', parsed.tokenUsage);
+                    tokenUsage = parsed.tokenUsage;
                   }
                 } else {
                   // Standard mode handling
@@ -401,7 +475,7 @@ END OF FILE ${index + 1}: ${file.filename}
                     updateMessageById(assistantMessageId, {
                       content: accumulatedContent,
                       thinking: accumulatedThinking
-                    });
+                    }, streamingConversationId);
                     console.log('✓ DEBUG: Updated message with thinking');
                   }
 
@@ -414,7 +488,7 @@ END OF FILE ${index + 1}: ${file.filename}
                     updateMessageById(assistantMessageId, {
                       content: accumulatedContent,
                       thinking: accumulatedThinking
-                    });
+                    }, streamingConversationId);
                   }
 
                   // Handle token usage data
@@ -426,7 +500,7 @@ END OF FILE ${index + 1}: ${file.filename}
 
                 if (parsed.error) {
                   console.error('Server error:', parsed.error);
-                  updateMessageById(assistantMessageId, { content: `Error: ${parsed.error}` });
+                  updateMessageById(assistantMessageId, { content: `Error: ${parsed.error}` }, streamingConversationId);
                   setIsSearching(false);
                   setIsAgenticProcessing(false);
                 }
@@ -452,10 +526,12 @@ END OF FILE ${index + 1}: ${file.filename}
         tokenUsage,
         toolUsages: toolUsages.length > 0 ? toolUsages : undefined,
         isAgentic: useAgenticMode || undefined
-      });
+      }, streamingConversationId);
 
       // Save the complete assistant message to backend ONCE after streaming is done
-      if (currentConversation && accumulatedContent.length > 0) {
+      // Skip saving if conversation is temporary - it should only exist in frontend memory
+      // Use captured values to ensure we save to the correct conversation even if user switched
+      if (accumulatedContent.length > 0 && !isStreamingConversationTemporary) {
         const completedMessage: Message = {
           id: assistantMessageId,
           role: 'assistant',
@@ -467,18 +543,21 @@ END OF FILE ${index + 1}: ${file.filename}
           toolUsages: toolUsages.length > 0 ? toolUsages : undefined,
           isAgentic: useAgenticMode || undefined,
         };
-        console.log('Saving completed assistant message to backend...');
-        await saveCompletedMessage(currentConversation.id, completedMessage);
+        console.log('Saving completed assistant message to backend for conversation:', streamingConversationId);
+        await saveCompletedMessage(streamingConversationId, completedMessage);
+      } else if (isStreamingConversationTemporary) {
+        console.log('Skipping save - conversation is temporary');
       }
     } catch (error) {
       // Check if this was an abort (user stopped generation)
       if (error instanceof Error && error.name === 'AbortError') {
         console.log('Generation stopped by user');
         // Mark streaming as complete
-        updateMessageById(assistantMessageId, { isStreaming: false });
+        updateMessageById(assistantMessageId, { isStreaming: false }, streamingConversationId);
 
-        // Save the partial content if there's any
-        if (currentConversation && accumulatedContent.length > 0) {
+        // Save the partial content if there's any (only for non-temporary conversations)
+        // Use captured values to ensure we save to the correct conversation even if user switched
+        if (accumulatedContent.length > 0 && !isStreamingConversationTemporary) {
           const partialMessage: Message = {
             id: assistantMessageId,
             role: 'assistant',
@@ -489,15 +568,15 @@ END OF FILE ${index + 1}: ${file.filename}
             toolUsages: toolUsages.length > 0 ? toolUsages : undefined,
             isAgentic: useAgenticMode || undefined,
           };
-          console.log('Saving partial assistant message to backend...');
-          await saveCompletedMessage(currentConversation.id, partialMessage);
+          console.log('Saving partial assistant message to backend for conversation:', streamingConversationId);
+          await saveCompletedMessage(streamingConversationId, partialMessage);
         }
       } else {
         console.error('Error sending message:', error);
         updateMessageById(assistantMessageId, {
           content: 'Sorry, there was an error processing your request.',
           isStreaming: false
-        });
+        }, streamingConversationId);
       }
     } finally {
       setIsStreaming(false);
@@ -505,6 +584,8 @@ END OF FILE ${index + 1}: ${file.filename}
       setIsAgenticProcessing(false);
       setCurrentToolUsages([]);
       abortControllerRef.current = null;
+      // Clear the streaming conversation ID when streaming completes
+      streamingConversationIdRef.current = null;
     }
   };
 
@@ -514,19 +595,7 @@ END OF FILE ${index + 1}: ${file.filename}
     }
   };
 
-  const handleClearChat = async () => {
-    const confirmed = await confirm({
-      title: 'Clear Conversation',
-      message: 'Are you sure you want to clear this conversation? This action cannot be undone.',
-      confirmText: 'Clear',
-      cancelText: 'Cancel',
-      variant: 'danger',
-    });
 
-    if (confirmed) {
-      clearCurrentConversation();
-    }
-  };
 
   const copyToClipboard = async (text: string): Promise<boolean> => {
     // Try using the Clipboard API first
@@ -566,7 +635,6 @@ END OF FILE ${index + 1}: ${file.filename}
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`,
         },
       });
 
@@ -576,17 +644,17 @@ END OF FILE ${index + 1}: ${file.filename}
         const shareUrl = `${window.location.origin}${data.shareUrl}`;
         const copied = await copyToClipboard(shareUrl);
         if (copied) {
-          success('Share link copied to clipboard!');
+          success(t.shareLinkCopied);
         } else {
           // If copy failed, show the URL in the message
-          success(`Share link: ${shareUrl}`);
+          success(`${t.share}: ${shareUrl}`);
         }
       } else {
-        error(data.error || 'Failed to share conversation');
+        error(data.error || t.error);
       }
     } catch (err) {
       console.error('Error sharing conversation:', err);
-      error('Failed to share conversation');
+      error(t.error);
     }
   };
 
@@ -594,8 +662,8 @@ END OF FILE ${index + 1}: ${file.filename}
     return (
       <div className="chat-container">
         <div className="empty-chat">
-          <h2>Welcome to ChatApp</h2>
-          <p>Start a new conversation to begin chatting</p>
+          <h2 dir="auto">{t.welcomeToChat}</h2>
+          <p>{t.startNewConversation}</p>
         </div>
       </div>
     );
@@ -610,29 +678,13 @@ END OF FILE ${index + 1}: ${file.filename}
           </div>
           <div className="chat-header-actions">
             <button
-              className={`temporary-mode-button ${currentConversation.isTemporary ? 'active' : ''}`}
-              onClick={toggleTemporaryMode}
-              title={currentConversation.isTemporary ? 'Temporary mode (not saved)' : 'Click to enable temporary mode'}
-            >
-              <Clock size={18} />
-              <span>{currentConversation.isTemporary ? 'Temporary' : 'Saved'}</span>
-            </button>
-            <button
               className="share-header-button"
               onClick={handleShare}
-              title="Share conversation"
+              title={t.shareConversation}
               disabled={currentConversation.messages.length === 0}
             >
               <Share2 size={18} />
-              <span>Share</span>
-            </button>
-            <button
-              className="clear-button"
-              onClick={handleClearChat}
-              title="Clear conversation"
-            >
-              <Trash2 size={18} />
-              <span>Clear</span>
+              <span>{t.share}</span>
             </button>
           </div>
         </div>
@@ -640,7 +692,7 @@ END OF FILE ${index + 1}: ${file.filename}
         <div className="messages-container" ref={messagesContainerRef} onScroll={handleScroll}>
           {currentConversation.messages.length === 0 ? (
             <div className="empty-messages">
-              <p>No messages yet. Start the conversation!</p>
+              <p dir="auto">{t.noMessagesYet} {t.startTheConversation}</p>
             </div>
           ) : (
             currentConversation.messages.map((message) => (
@@ -661,12 +713,12 @@ END OF FILE ${index + 1}: ${file.filename}
                     <span className="agentic-label">🤔 Agent thinking...</span>
                   ) : (
                     <>
-                      <span className="agentic-label">Agent working...</span>
+                      <span className="agentic-label">{t.agentWorking}</span>
                       {currentToolUsages.map((tool, idx) => (
                         <div key={idx} className={`tool-status ${tool.status}`}>
                           <span className="tool-name">🔧 {tool.name}</span>
                           <span className="tool-status-text">
-                            {tool.status === 'running' ? 'Running...' : '✓ Complete'}
+                            {tool.status === 'running' ? t.running : `✓ ${t.complete}`}
                           </span>
                         </div>
                       ))}
@@ -680,7 +732,7 @@ END OF FILE ${index + 1}: ${file.filename}
             <div className="web-search-indicator">
               <div className="search-animation">
                 <div className="search-spinner"></div>
-                <span>Searching the web...</span>
+                <span>{t.searchingTheWeb}</span>
               </div>
             </div>
           )}

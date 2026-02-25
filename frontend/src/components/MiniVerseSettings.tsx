@@ -1,9 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Upload, Trash2, FileText, Loader2, Link, Globe, RefreshCw, ChevronRight, ChevronLeft, Play, Check, Plus } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { X, Upload, Trash2, FileText, Loader2, Link, Globe, RefreshCw, ChevronRight, ChevronLeft, Play, Check, Plus, ArrowLeft, Sparkles } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useMiniVerse } from '../contexts/MiniVerseContext';
 import { useChat } from '../contexts/ChatContext';
 import { useNotification } from '../contexts/NotificationContext';
-import { MiniVerse, MINIVERSE_DOMAIN_PRESETS, MiniVerseURL } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from '../i18n';
+import { MiniVerse, MINIVERSE_DOMAIN_PRESETS, MiniVerseURL, MiniVerseDocument } from '../types';
+import { ThinkingBlock } from './ThinkingBlock';
 
 interface MiniVerseSettingsProps {
   isOpen: boolean;
@@ -19,9 +24,11 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
   onClose,
   editMiniVerse,
 }) => {
-  const { createMiniVerse, updateMiniVerse, uploadDocument, deleteDocument, addUrl, deleteUrl, refreshUrl, selectMiniVerse, testConfig, currentMiniVerse } = useMiniVerse();
+  const { createMiniVerse, updateMiniVerse, uploadDocument, deleteDocument, addUrl, deleteUrl, refreshUrl, selectMiniVerse, enhancePrompt } = useMiniVerse();
   const { settings } = useChat();
   const { success, error } = useNotification();
+  const { } = useAuth();
+  const { t } = useTranslation();
 
   // Wizard state
   const [currentStep, setCurrentStep] = useState<WizardStep>('preset');
@@ -43,32 +50,113 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
   // Test state
   const [testQuery, setTestQuery] = useState('');
   const [testResponse, setTestResponse] = useState('');
+  const [testThinking, setTestThinking] = useState('');
   const [isTesting, setIsTesting] = useState(false);
+  const [isEnhancing, setIsEnhancing] = useState(false);
+  const [testRagInfo, setTestRagInfo] = useState<{ used: boolean; chunks: number } | null>(null);
 
   // Created miniverse (for quick create flow)
   const [createdMiniVerseId, setCreatedMiniVerseId] = useState<string | null>(null);
 
+  // Local state for uploaded documents and URLs (tracks what's been uploaded in this session)
+  const [uploadedDocs, setUploadedDocs] = useState<MiniVerseDocument[]>([]);
+  const [uploadedUrls, setUploadedUrls] = useState<MiniVerseURL[]>([]);
+
+  // PENDING STATE: Files and URLs waiting to be uploaded when user clicks "Finish"
+  // These are NOT saved to the database until the Mini Verse is created
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingUrls, setPendingUrls] = useState<string[]>([]);
+
+  // State for existing documents and URLs loaded from backend when editing
+  const [existingDocs, setExistingDocs] = useState<MiniVerseDocument[]>([]);
+  const [existingUrls, setExistingUrls] = useState<MiniVerseURL[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+
+  // Drag and drop state
+  const [isDragging, setIsDragging] = useState(false);
+
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Upload progress tracking
+  const [uploadProgress, setUploadProgress] = useState<{
+    isProcessing: boolean;
+    currentFile: string;
+    processedCount: number;
+    totalCount: number;
+    status: 'uploading' | 'indexing' | 'complete' | 'idle';
+  }>({
+    isProcessing: false,
+    currentFile: '',
+    processedCount: 0,
+    totalCount: 0,
+    status: 'idle'
+  });
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
+
+  // Fetch full Mini Verse data (including documents and URLs) when editing
   useEffect(() => {
+    const fetchMiniVerseData = async () => {
+      if (!editMiniVerse?.id || !isOpen) return;
+
+      setIsLoadingData(true);
+      try {
+        const response = await fetch(`/api/miniverses/${editMiniVerse.id}`, {
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const miniverse = data.miniverse;
+
+          // Set form fields from the fetched data
+          setName(miniverse.name);
+          setDescription(miniverse.description || '');
+          setDomain(miniverse.domain);
+          setSystemPrompt(miniverse.system_prompt || '');
+          setIcon(miniverse.icon);
+          setColor(miniverse.color);
+          setEnableWebSearch(miniverse.enable_web_search || false);
+          setEnableAgentic(miniverse.enable_agentic || false);
+
+          // Set existing documents and URLs
+          setExistingDocs(miniverse.documents || []);
+          setExistingUrls(miniverse.urls || []);
+        }
+      } catch (err) {
+        console.error('Error fetching Mini Verse data:', err);
+      } finally {
+        setIsLoadingData(false);
+      }
+    };
+
     if (editMiniVerse) {
-      setName(editMiniVerse.name);
-      setDescription(editMiniVerse.description || '');
-      setDomain(editMiniVerse.domain);
-      setSystemPrompt(editMiniVerse.system_prompt || '');
-      setIcon(editMiniVerse.icon);
-      setColor(editMiniVerse.color);
-      setEnableWebSearch(editMiniVerse.enable_web_search || false);
-      setEnableAgentic(editMiniVerse.enable_agentic || false);
+      fetchMiniVerseData();
       setCurrentStep('details'); // Skip preset selection when editing
     } else {
       resetForm();
       setCurrentStep('preset');
     }
   }, [editMiniVerse, isOpen]);
+
+  // Handle Escape key to close modal
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
 
   const resetForm = () => {
     setName('');
@@ -81,8 +169,16 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     setEnableAgentic(false);
     setTestQuery('');
     setTestResponse('');
+    setTestRagInfo(null);
     setCreatedMiniVerseId(null);
     setNewUrl('');
+    setUploadedDocs([]);
+    setUploadedUrls([]);
+    setExistingDocs([]);
+    setExistingUrls([]);
+    setPendingFiles([]);
+    setPendingUrls([]);
+    setIsDragging(false);
   };
 
   const handlePresetChange = (presetDomain: string) => {
@@ -108,18 +204,22 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     }
   };
 
-  // Determine what features are available for each domain
-  const showDocuments = ['document_qa', 'custom'].includes(domain);
-  const showUrls = ['url_qa', 'custom'].includes(domain);
-  const showFeatureToggles = domain === 'custom';
+  // Get current preset capabilities
+  const currentPreset = MINIVERSE_DOMAIN_PRESETS.find(p => p.domain === domain);
+  const capabilities = currentPreset?.capabilities || { documents: false, urls: false, webSearch: false, agentic: false };
+  const hints = currentPreset?.hints || { contentLabel: 'Content', contentDescription: '' };
+
+  // Determine what features are available for each domain using capabilities
+  const showDocuments = capabilities.documents;
+  const showUrls = capabilities.urls;
+  const showFeatureToggles = capabilities.webSearch || capabilities.agentic;
 
   // Get the current miniverse for editing or quick-created one
   const activeMiniVerseId = editMiniVerse?.id || createdMiniVerseId;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     if (!name.trim()) {
-      error('Name is required');
+      error(t.nameIsRequired);
       return;
     }
 
@@ -131,223 +231,360 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
       };
 
       if (editMiniVerse) {
+        // Edit mode: just update the settings
         const updated = await updateMiniVerse(editMiniVerse.id, data);
         if (updated) {
-          success('Mini Verse updated');
+          success(t.miniVerseUpdated);
           onClose();
         } else {
-          error('Failed to update Mini Verse');
-        }
-      } else if (createdMiniVerseId) {
-        // Update the quick-created miniverse with final settings
-        const updated = await updateMiniVerse(createdMiniVerseId, data);
-        if (updated) {
-          success('Mini Verse created');
-          await selectMiniVerse(createdMiniVerseId);
-          onClose();
-        } else {
-          error('Failed to save Mini Verse');
+          error(t.failedToUpdateMiniVerse);
         }
       } else {
+        // Creation mode: Create Mini Verse, then upload all pending files and URLs
         const id = await createMiniVerse(data);
-        if (id) {
-          success('Mini Verse created');
-          await selectMiniVerse(id);
-          onClose();
-        } else {
-          error('Failed to create Mini Verse');
+        if (!id) {
+          error(t.failedToCreateMiniVerse);
+          return;
         }
+
+        // Upload all pending files with progress tracking
+        const totalItems = pendingFiles.length + pendingUrls.length;
+        let uploadErrors = 0;
+        let processedCount = 0;
+
+        if (totalItems > 0) {
+          setUploadProgress({
+            isProcessing: true,
+            currentFile: '',
+            processedCount: 0,
+            totalCount: totalItems,
+            status: 'uploading'
+          });
+        }
+
+        for (const file of pendingFiles) {
+          setUploadProgress(prev => ({
+            ...prev,
+            currentFile: file.name,
+            status: 'uploading'
+          }));
+
+          const docResult = await uploadDocument(id, file, settings.model);
+
+          if (docResult) {
+            processedCount++;
+            setUploadProgress(prev => ({
+              ...prev,
+              processedCount,
+              status: 'indexing'
+            }));
+          } else {
+            uploadErrors++;
+            console.error(`Failed to upload file: ${file.name}`);
+          }
+        }
+
+        // Add all pending URLs with progress tracking
+        for (const url of pendingUrls) {
+          setUploadProgress(prev => ({
+            ...prev,
+            currentFile: url,
+            status: 'uploading'
+          }));
+
+          const urlResult = await addUrl(id, url);
+
+          if (urlResult) {
+            processedCount++;
+            setUploadProgress(prev => ({
+              ...prev,
+              processedCount,
+              status: 'indexing'
+            }));
+          } else {
+            uploadErrors++;
+            console.error(`Failed to add URL: ${url}`);
+          }
+        }
+
+        // Mark as complete
+        if (totalItems > 0) {
+          setUploadProgress(prev => ({
+            ...prev,
+            status: 'complete'
+          }));
+
+          // Reset after a short delay
+          setTimeout(() => {
+            setUploadProgress({
+              isProcessing: false,
+              currentFile: '',
+              processedCount: 0,
+              totalCount: 0,
+              status: 'idle'
+            });
+          }, 1500);
+        }
+
+        if (uploadErrors > 0) {
+          success(t.miniVerseCreatedWithErrors.replace('{count}', String(uploadErrors)));
+        } else {
+          success(t.miniVerseCreated);
+        }
+
+        await selectMiniVerse(id);
+        onClose();
       }
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Quick create: Upload documents and auto-create miniverse on first upload
-  const handleQuickDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
+  // Process files for upload - stores files in pending state (NOT uploaded until Finish)
+  const processFilesForUpload = useCallback(async (files: FileList | File[]) => {
     if (!files || files.length === 0) return;
 
-    setIsUploading(true);
+    const fileArray = Array.from(files);
+
+    // If this is the first file and name is empty, set name from file
+    if (pendingFiles.length === 0 && !name) {
+      const firstFile = fileArray[0];
+      const fileName = firstFile.name.replace(/\.[^/.]+$/, '');
+      setName(fileName);
+    }
+
+    // Add files to pending state - they will be uploaded when user clicks "Finish"
+    setPendingFiles(prev => [...prev, ...fileArray]);
+    success(`${fileArray.length} ${t.filesAdded}`);
+
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [pendingFiles.length, name, success]);
+
+  // Quick create: Upload documents via file input
+  const handleQuickDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files) await processFilesForUpload(files);
+  };
+
+  // Drag and drop handlers
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Only set dragging to false if we're leaving the drop zone entirely
+    if (e.currentTarget === e.target) {
+      setIsDragging(false);
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      // Filter to only supported file types
+      const supportedFiles = Array.from(files).filter(file => {
+        const ext = file.name.split('.').pop()?.toLowerCase();
+        return ['pdf', 'txt', 'md', 'doc', 'docx'].includes(ext || '');
+      });
+
+      if (supportedFiles.length > 0) {
+        await processFilesForUpload(supportedFiles);
+      } else {
+        error(t.uploadSupportedTypes);
+      }
+    }
+  }, [processFilesForUpload, error]);
+
+  const handleQuickAddUrl = async () => {
+    let urlToProcess = newUrl.trim();
+    if (!urlToProcess) return;
+
+    // Normalize URL: add https:// if scheme is missing
+    if (urlToProcess && !/^https?:\/\//i.test(urlToProcess)) {
+      urlToProcess = 'https://' + urlToProcess;
+    }
 
     try {
-      let mvId = createdMiniVerseId;
+      new URL(urlToProcess);
+    } catch {
+      error(t.pleaseEnterValidUrl);
+      return;
+    }
 
-      // If no miniverse exists yet, create one with the first file's name
-      if (!mvId) {
-        const firstFile = files[0];
-        const fileName = firstFile.name.replace(/\.[^/.]+$/, '');
-        const preset = MINIVERSE_DOMAIN_PRESETS.find(p => p.domain === 'document_qa');
-        const mvData = {
-          name: fileName,
-          description: `Knowledge base for documents`,
-          domain: 'document_qa',
-          system_prompt: preset?.system_prompt || '',
-          icon: '📄',
-          color: '#6366f1',
-          enable_web_search: false,
-          enable_agentic: false
-        };
+    // Check for duplicate URLs
+    if (pendingUrls.includes(urlToProcess)) {
+      error(t.urlAlreadyAdded);
+      setNewUrl('');
+      return;
+    }
 
-        mvId = await createMiniVerse(mvData);
-        if (!mvId) {
-          error('Failed to create Mini Verse');
-          return;
+    // If this is the first URL and name is empty, set name from URL hostname
+    if (pendingUrls.length === 0 && !name) {
+      const urlObj = new URL(urlToProcess);
+      const urlName = urlObj.hostname.replace('www.', '');
+      setName(urlName);
+    }
+
+    // Add URL to pending state - will be indexed when user clicks "Finish"
+    setPendingUrls(prev => [...prev, urlToProcess]);
+    success(t.urlAdded);
+    setNewUrl('');
+  };
+
+  // File upload handler - works for both editing and creation flows
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // For editing mode, upload directly to the existing Mini Verse
+    if (editMiniVerse) {
+      setIsUploading(true);
+      setUploadProgress({
+        isProcessing: true,
+        currentFile: file.name,
+        processedCount: 0,
+        totalCount: 1,
+        status: 'uploading'
+      });
+
+      try {
+        const docResult = await uploadDocument(editMiniVerse.id, file, settings.model);
+        if (docResult) {
+          setUploadProgress(prev => ({
+            ...prev,
+            processedCount: 1,
+            status: 'complete'
+          }));
+          success(`${t.documentUploaded}: "${file.name}"`);
+          setUploadedDocs(prev => [...prev, docResult]);
+
+          // Reset progress after delay
+          setTimeout(() => {
+            setUploadProgress({
+              isProcessing: false,
+              currentFile: '',
+              processedCount: 0,
+              totalCount: 0,
+              status: 'idle'
+            });
+          }, 1500);
+        } else {
+          error(t.failedToUploadDocument);
+          setUploadProgress({
+            isProcessing: false,
+            currentFile: '',
+            processedCount: 0,
+            totalCount: 0,
+            status: 'idle'
+          });
         }
-
-        setCreatedMiniVerseId(mvId);
-        setName(fileName);
-        setDescription(`Knowledge base for documents`);
-        setSystemPrompt(preset?.system_prompt || '');
-        setIcon('📄');
-        setColor('#6366f1');
+      } finally {
+        setIsUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
-
-      // Upload all files
-      let successCount = 0;
-      for (const file of Array.from(files)) {
-        const uploaded = await uploadDocument(mvId, file, settings.model);
-        if (uploaded) {
-          successCount++;
-        }
-      }
-
-      if (successCount > 0) {
-        success(`${successCount} document${successCount > 1 ? 's' : ''} uploaded`);
-        // Refresh miniverse data to show the documents
-        await selectMiniVerse(mvId);
-      } else {
-        error('Failed to upload documents');
-      }
-    } finally {
-      setIsUploading(false);
+    } else {
+      // For creation mode, add to pending state
+      setPendingFiles(prev => [...prev, file]);
+      success(`${t.fileAdded}: "${file.name}"`);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  // Quick create: Add URL and auto-create miniverse on first URL
-  const handleQuickAddUrl = async () => {
-    if (!newUrl.trim()) return;
+  // Delete a pending file (creation mode) or uploaded document (edit mode)
+  const handleDeleteDocument = async (docId: string) => {
+    // For edit mode, delete from server
+    if (editMiniVerse) {
+      const deleted = await deleteDocument(editMiniVerse.id, docId);
+      if (deleted) {
+        success(t.documentDeleted);
+        setUploadedDocs(prev => prev.filter(d => d.doc_id !== docId));
+        setExistingDocs(prev => prev.filter(d => d.doc_id !== docId));
+      } else {
+        error(t.failedToDeleteDocument);
+      }
+    }
+  };
+
+  // Remove a pending file by index (for creation mode)
+  const handleRemovePendingFile = (index: number) => {
+    setPendingFiles(prev => prev.filter((_, i) => i !== index));
+    success(t.fileRemoved);
+  };
+
+  // Remove a pending URL by index (for creation mode)
+  const handleRemovePendingUrl = (index: number) => {
+    setPendingUrls(prev => prev.filter((_, i) => i !== index));
+    success(t.urlRemoved);
+  };
+
+  const handleAddUrl = async () => {
+    let urlToProcess = newUrl.trim();
+    if (!urlToProcess) return;
+
+    // Normalize URL: add https:// if scheme is missing
+    if (urlToProcess && !/^https?:\/\//i.test(urlToProcess)) {
+      urlToProcess = 'https://' + urlToProcess;
+    }
 
     try {
-      new URL(newUrl);
+      new URL(urlToProcess);
     } catch {
-      error('Please enter a valid URL');
+      error(t.pleaseEnterValidUrl);
       return;
     }
 
-    setIsAddingUrl(true);
-
-    try {
-      let mvId = createdMiniVerseId;
-
-      // If no miniverse exists yet, create one
-      if (!mvId) {
-        const urlObj = new URL(newUrl);
-        const urlName = urlObj.hostname.replace('www.', '');
-
-        const preset = MINIVERSE_DOMAIN_PRESETS.find(p => p.domain === 'url_qa');
-        const mvData = {
-          name: urlName,
-          description: `Knowledge base for websites`,
-          domain: 'url_qa',
-          system_prompt: preset?.system_prompt || '',
-          icon: '🔗',
-          color: '#10b981',
-          enable_web_search: false,
-          enable_agentic: false
-        };
-
-        mvId = await createMiniVerse(mvData);
-        if (!mvId) {
-          error('Failed to create Mini Verse');
-          return;
+    // For editing mode, add URL directly to the existing Mini Verse
+    if (editMiniVerse) {
+      setIsAddingUrl(true);
+      try {
+        const result = await addUrl(editMiniVerse.id, urlToProcess);
+        if (result) {
+          success(t.urlAddedIndexed);
+          setNewUrl('');
+          setUploadedUrls(prev => [...prev, result]);
+        } else {
+          error(t.failedToAddUrl);
         }
-
-        setCreatedMiniVerseId(mvId);
-        setName(urlName);
-        setDescription(`Knowledge base for websites`);
-        setSystemPrompt(preset?.system_prompt || '');
-        setIcon('🔗');
-        setColor('#10b981');
+      } finally {
+        setIsAddingUrl(false);
       }
-
-      // Add the URL
-      const result = await addUrl(mvId, newUrl);
-      if (result) {
-        success('URL indexed successfully');
-        // Refresh miniverse data to show the URLs
-        await selectMiniVerse(mvId);
-      } else {
-        error('Failed to index URL');
+    } else {
+      // For creation mode, add to pending state
+      if (pendingUrls.includes(urlToProcess)) {
+        error(t.urlAlreadyAdded);
+        setNewUrl('');
+        return;
       }
-    } finally {
-      setIsAddingUrl(false);
+      setPendingUrls(prev => [...prev, urlToProcess]);
+      success(t.urlAdded);
       setNewUrl('');
     }
   };
 
-  // Standard file upload for editing existing miniverse
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeMiniVerseId) return;
-
-    setIsUploading(true);
-    try {
-      const uploaded = await uploadDocument(activeMiniVerseId, file, settings.model);
-      if (uploaded) {
-        success(`Document "${file.name}" uploaded`);
-      } else {
-        error('Failed to upload document');
-      }
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleDeleteDocument = async (docId: string) => {
-    if (!activeMiniVerseId) return;
-    const deleted = await deleteDocument(activeMiniVerseId, docId);
-    if (deleted) {
-      success('Document deleted');
-    } else {
-      error('Failed to delete document');
-    }
-  };
-
-  // URL Management for editing existing miniverse
-  const handleAddUrl = async () => {
-    if (!newUrl.trim() || !activeMiniVerseId) return;
-
-    try {
-      new URL(newUrl);
-    } catch {
-      error('Please enter a valid URL');
-      return;
-    }
-
-    setIsAddingUrl(true);
-    try {
-      const result = await addUrl(activeMiniVerseId, newUrl);
-      if (result) {
-        success('URL added and indexed');
-        setNewUrl('');
-      } else {
-        error('Failed to add URL');
-      }
-    } finally {
-      setIsAddingUrl(false);
-    }
-  };
-
   const handleDeleteUrl = async (urlId: number) => {
-    if (!activeMiniVerseId) return;
-    const deleted = await deleteUrl(activeMiniVerseId, urlId);
+    // Only for edit mode - delete from server
+    if (!editMiniVerse) return;
+
+    const deleted = await deleteUrl(editMiniVerse.id, urlId);
     if (deleted) {
-      success('URL removed');
+      success(t.urlRemoved);
+      setUploadedUrls(prev => prev.filter(u => u.id !== urlId));
+      setExistingUrls(prev => prev.filter(u => u.id !== urlId));
     } else {
-      error('Failed to remove URL');
+      error(t.failedToRemoveUrl);
     }
   };
 
@@ -355,34 +592,136 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     if (!activeMiniVerseId) return;
     const refreshed = await refreshUrl(activeMiniVerseId, urlId);
     if (refreshed) {
-      success('URL content refreshed');
+      success(t.urlContentRefreshed);
     } else {
-      error('Failed to refresh URL');
+      error(t.failedToRefreshUrl);
     }
   };
 
-  // Test configuration
+  // Test configuration - uses streaming endpoint with thinking support
   const handleTest = async () => {
     if (!testQuery.trim()) {
-      error('Please enter a test question');
+      error(t.pleaseEnterTestQuestion);
       return;
     }
 
     setIsTesting(true);
     setTestResponse('');
+    setTestThinking('');
+    setTestRagInfo(null);
+
     try {
-      const result = await testConfig({
-        name, domain, system_prompt: systemPrompt,
-        enable_web_search: enableWebSearch,
-        test_query: testQuery,
+      const response = await fetch('/api/miniverses/test/stream', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name, domain, system_prompt: systemPrompt,
+          enable_web_search: enableWebSearch,
+          test_query: testQuery,
+          miniverse_id: editMiniVerse?.id,
+        }),
       });
-      if (result?.success) {
-        setTestResponse(result.response);
-      } else {
-        error('Test failed');
+
+      if (!response.ok) {
+        throw new Error('Test request failed');
       }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('No reader available');
+
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+
+              // Handle RAG info
+              if (data.ragInfo) {
+                setTestRagInfo({
+                  used: data.ragInfo.used || false,
+                  chunks: data.ragInfo.chunks || 0
+                });
+              }
+
+              // Handle thinking content
+              if (data.thinking) {
+                setTestThinking(prev => prev + data.thinking);
+              }
+
+              // Handle regular content
+              if (data.content) {
+                setTestResponse(prev => prev + data.content);
+              }
+
+              // Handle errors
+              if (data.error) {
+                error(data.error);
+              }
+            } catch { }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Test error:', err);
+      error(t.testFailed);
     } finally {
       setIsTesting(false);
+    }
+  };
+
+  // Enhance the test query prompt using AI
+  const handleEnhancePrompt = async () => {
+    if (!testQuery.trim() || isEnhancing) return;
+
+    // Need a miniverse_id for the enhance endpoint
+    const miniVerseId = editMiniVerse?.id || createdMiniVerseId;
+    if (!miniVerseId) {
+      // For new Mini Verses without an ID yet, use the generic enhance endpoint
+      setIsEnhancing(true);
+      try {
+        const response = await fetch('/api/prompt/enhance', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            // Authorization header removed
+          },
+          credentials: 'include',
+          body: JSON.stringify({ prompt: testQuery }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.enhancedPrompt) {
+            setTestQuery(data.enhancedPrompt);
+          }
+        }
+      } catch (err) {
+        console.error('Error enhancing prompt:', err);
+      } finally {
+        setIsEnhancing(false);
+      }
+      return;
+    }
+
+    setIsEnhancing(true);
+    try {
+      const enhanced = await enhancePrompt(miniVerseId, testQuery, settings.model);
+      if (enhanced) {
+        setTestQuery(enhanced);
+      }
+    } catch (err) {
+      console.error('Error enhancing prompt:', err);
+    } finally {
+      setIsEnhancing(false);
     }
   };
 
@@ -406,34 +745,14 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
 
   const goNext = async () => {
     if (currentStep === 'preset' && !domain) {
-      error('Please select a preset');
+      error(t.pleaseSelectPreset);
       return;
     }
     if (currentStep === 'details' && !name.trim()) {
-      error('Name is required');
+      error(t.nameIsRequired);
       return;
     }
-    // For Custom domain, create the miniverse when moving to knowledge step
-    if (currentStep === 'details' && domain === 'custom' && !createdMiniVerseId && !editMiniVerse) {
-      setIsLoading(true);
-      try {
-        const data = {
-          name, description, domain, system_prompt: systemPrompt, icon, color,
-          enable_web_search: enableWebSearch, enable_agentic: enableAgentic
-        };
-        const id = await createMiniVerse(data);
-        if (id) {
-          setCreatedMiniVerseId(id);
-          await selectMiniVerse(id);
-          setCurrentStep(steps[currentStepIndex + 1]);
-        } else {
-          error('Failed to create Mini Verse');
-        }
-      } finally {
-        setIsLoading(false);
-      }
-      return;
-    }
+    // Just navigate to the next step - Mini Verse will be created on Finish
     if (canGoNext) setCurrentStep(steps[currentStepIndex + 1]);
   };
 
@@ -450,20 +769,25 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
 
   if (!isOpen) return null;
 
-  // Get documents/URLs from either editMiniVerse (editing) or currentMiniVerse (quick create)
-  const activeMiniVerseData = editMiniVerse || (createdMiniVerseId && currentMiniVerse?.id === createdMiniVerseId ? currentMiniVerse : null);
-  const documents = activeMiniVerseData?.documents || [];
-  const urls = activeMiniVerseData?.urls || [];
+  // Get documents/URLs: Combine existing data (loaded from backend) with newly uploaded items
+  // For editing: existingDocs/existingUrls come from the API fetch, uploadedDocs/uploadedUrls are new additions
+  // For new creation: only uploadedDocs/uploadedUrls are used
+  const documents = editMiniVerse
+    ? [...existingDocs, ...uploadedDocs]
+    : uploadedDocs;
+  const urls = editMiniVerse
+    ? [...existingUrls, ...uploadedUrls]
+    : uploadedUrls;
 
   // Get step label
   const getStepLabel = (step: WizardStep): string => {
     switch (step) {
-      case 'preset': return 'Type';
-      case 'upload': return 'Upload';
-      case 'add_url': return 'Add URL';
-      case 'details': return 'Details';
-      case 'knowledge': return 'Knowledge';
-      case 'test': return 'Test';
+      case 'preset': return t.typeStep;
+      case 'upload': return t.uploadStep;
+      case 'add_url': return t.addUrlStep;
+      case 'details': return t.detailsStep;
+      case 'knowledge': return t.knowledgeStep;
+      case 'test': return t.testStep;
       default: return step;
     }
   };
@@ -493,51 +817,91 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     </div>
   );
 
+  // Get translated preset name and description
+  const getPresetTranslation = (domain: string): { name: string; description: string } => {
+    switch (domain) {
+      case 'document_qa':
+        return { name: t.documentQATitle, description: t.documentQADescription };
+      case 'url_qa':
+        return { name: t.urlQATitle, description: t.urlQADescription };
+      case 'custom':
+        return { name: t.customTitle, description: t.customDescription };
+      default:
+        return { name: domain, description: '' };
+    }
+  };
+
+  // Get translated hints for content labels and descriptions
+  const getTranslatedHints = (domainType: string): { contentLabel: string; contentDescription: string } => {
+    switch (domainType) {
+      case 'document_qa':
+        return { contentLabel: t.documentQAContentLabel, contentDescription: t.documentQAContentDescription };
+      case 'url_qa':
+        return { contentLabel: t.urlQAContentLabel, contentDescription: t.urlQAContentDescription };
+      case 'custom':
+        return { contentLabel: t.customContentLabel, contentDescription: t.customContentDescription };
+      default:
+        return { contentLabel: t.contentStep, contentDescription: '' };
+    }
+  };
+
+  // Get translated hints based on current domain
+  const translatedHints = getTranslatedHints(domain);
+
   // Render preset selection step
   const renderPresetStep = () => (
     <div className="wizard-content">
-      <h3>What type of Mini Verse do you want to create?</h3>
+      <h3>{t.whatTypeMiniVerse}</h3>
       <div className="preset-grid large">
-        {MINIVERSE_DOMAIN_PRESETS.map(preset => (
-          <button
-            key={preset.domain}
-            type="button"
-            className={`preset-card`}
-            onClick={() => handlePresetChange(preset.domain)}
-            style={{ '--preset-color': preset.color } as React.CSSProperties}
-          >
-            <span className="preset-icon">{preset.icon}</span>
-            <span className="preset-name">{preset.name}</span>
-            <span className="preset-description">{preset.description}</span>
-          </button>
-        ))}
+        {MINIVERSE_DOMAIN_PRESETS.map(preset => {
+          const presetText = getPresetTranslation(preset.domain);
+          return (
+            <button
+              key={preset.domain}
+              type="button"
+              className={`preset-card`}
+              onClick={() => handlePresetChange(preset.domain)}
+              style={{ '--preset-color': preset.color } as React.CSSProperties}
+            >
+              <span className="preset-icon">{preset.icon}</span>
+              <span className="preset-name">{presetText.name}</span>
+              <span className="preset-description">{presetText.description}</span>
+              <div className="preset-capabilities">
+                {preset.capabilities.documents && <span className="capability-badge">📄 {t.docCapabilityDocs}</span>}
+                {preset.capabilities.urls && <span className="capability-badge">🔗 {t.docCapabilityUrls}</span>}
+                {preset.capabilities.webSearch && <span className="capability-badge">🌐 {t.docCapabilityWeb}</span>}
+                {preset.capabilities.agentic && <span className="capability-badge">🤖 {t.docCapabilityAgentic}</span>}
+              </div>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 
-  // Render quick document upload step - supports multiple documents
+  // Render quick document upload step - supports multiple documents with drag & drop
   const renderUploadStep = () => (
     <div className="wizard-content">
-      <h3>📄 Upload Documents</h3>
+      <h3>📄 {t.uploadDocuments}</h3>
       <p className="step-description">
-        {documents.length === 0
-          ? "Upload PDF or document files to create your Mini Verse."
-          : "Add more documents or continue to the next step."
+        {pendingFiles.length === 0
+          ? t.dragDropOrClick
+          : t.addMoreOrContinue
         }
       </p>
 
-      {/* Show uploaded documents */}
-      {documents.length > 0 && (
+      {/* Show pending files (not yet uploaded - waiting for Finish) */}
+      {pendingFiles.length > 0 && (
         <div className="uploaded-items-list">
-          {documents.map(doc => (
-            <div key={doc.doc_id} className="uploaded-item">
+          {pendingFiles.map((file, index) => (
+            <div key={`pending-${index}-${file.name}`} className="uploaded-item">
               <FileText size={16} />
-              <span className="uploaded-name">{doc.filename}</span>
-              <span className="uploaded-stats">{doc.chunk_count} chunks</span>
+              <span className="uploaded-name">{file.name}</span>
+              <span className="uploaded-stats pending">{t.readyToUpload}</span>
               <button
                 type="button"
                 className="remove-item-btn"
-                onClick={() => handleDeleteDocument(doc.doc_id)}
+                onClick={() => handleRemovePendingFile(index)}
               >
                 <Trash2 size={14} />
               </button>
@@ -546,7 +910,16 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
         </div>
       )}
 
-      <div className="quick-upload-area">
+      {/* Drag & Drop Upload Area */}
+      <div
+        ref={dropZoneRef}
+        className={`drag-drop-upload-area ${isDragging ? 'dragging' : ''}`}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        onClick={() => fileInputRef.current?.click()}
+      >
         <input
           type="file"
           ref={fileInputRef}
@@ -555,32 +928,28 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
           accept=".pdf,.txt,.md,.doc,.docx"
           multiple
         />
-        <button
-          type="button"
-          className="quick-upload-button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isUploading}
-        >
-          {isUploading ? (
-            <>
-              <Loader2 size={24} className="spinning" />
-              <span>Uploading...</span>
-            </>
-          ) : (
-            <>
-              <Upload size={24} />
-              <span>{documents.length === 0 ? 'Choose Files' : 'Add More Files'}</span>
-              <span className="file-types">PDF, TXT, MD, DOC, DOCX</span>
-            </>
-          )}
-        </button>
+        {isDragging ? (
+          <div className="upload-drop-prompt">
+            <Upload size={48} />
+            <span>{t.dropFilesHereMiniVerse}</span>
+          </div>
+        ) : (
+          <div className="upload-prompt">
+            <Upload size={40} />
+            <span className="upload-main-text">
+              {pendingFiles.length === 0 ? t.dragDropFilesHere : t.addMoreFiles}
+            </span>
+            <span className="upload-sub-text">{t.orClickToBrowse}</span>
+            <span className="upload-file-types">{t.supportedFileTypes}</span>
+          </div>
+        )}
       </div>
 
-      {/* Show continue button when at least one document is uploaded */}
-      {documents.length > 0 && (
+      {/* Show continue button when at least one file is added */}
+      {pendingFiles.length > 0 && (
         <div className="step-continue">
           <button type="button" className="continue-button" onClick={goNext}>
-            Continue <ChevronRight size={16} />
+            {t.continue} <ChevronRight size={16} />
           </button>
         </div>
       )}
@@ -590,28 +959,26 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
   // Render quick URL add step - supports multiple URLs
   const renderAddUrlStep = () => (
     <div className="wizard-content">
-      <h3>🔗 Add URLs</h3>
+      <h3>🔗 {t.addUrls}</h3>
       <p className="step-description">
-        {urls.length === 0
-          ? "Enter URLs to fetch and index for your Mini Verse."
-          : "Add more URLs or continue to the next step."
+        {pendingUrls.length === 0
+          ? t.enterUrlsToIndex
+          : t.addMoreUrlsOrContinue
         }
       </p>
 
-      {/* Show added URLs */}
-      {urls.length > 0 && (
+      {/* Show pending URLs (not yet indexed - waiting for Finish) */}
+      {pendingUrls.length > 0 && (
         <div className="uploaded-items-list">
-          {urls.map(url => (
-            <div key={url.id} className="uploaded-item">
+          {pendingUrls.map((url, index) => (
+            <div key={`pending-url-${index}`} className="uploaded-item">
               <Link size={16} />
-              <span className="uploaded-name">{url.title || url.url}</span>
-              <span className={`uploaded-status status-${url.status}`}>
-                {url.status === 'indexed' ? '✓' : url.status === 'pending' ? '⏳' : '✗'}
-              </span>
+              <span className="uploaded-name">{url}</span>
+              <span className="uploaded-stats pending">{t.readyToIndex}</span>
               <button
                 type="button"
                 className="remove-item-btn"
-                onClick={() => handleDeleteUrl(url.id)}
+                onClick={() => handleRemovePendingUrl(index)}
               >
                 <Trash2 size={14} />
               </button>
@@ -627,25 +994,29 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
             value={newUrl}
             onChange={e => setNewUrl(e.target.value)}
             placeholder="https://example.com/page"
-            disabled={isAddingUrl}
-            onKeyDown={e => { if (e.key === 'Enter' && newUrl.trim()) handleQuickAddUrl(); }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (newUrl.trim()) handleQuickAddUrl();
+              }
+            }}
           />
           <button
             type="button"
             className="add-url-btn"
             onClick={handleQuickAddUrl}
-            disabled={isAddingUrl || !newUrl.trim()}
+            disabled={!newUrl.trim()}
           >
-            {isAddingUrl ? <Loader2 size={18} className="spinning" /> : <Plus size={18} />}
+            <Plus size={18} />
           </button>
         </div>
       </div>
 
       {/* Show continue button when at least one URL is added */}
-      {urls.length > 0 && (
+      {pendingUrls.length > 0 && (
         <div className="step-continue">
           <button type="button" className="continue-button" onClick={goNext}>
-            Continue <ChevronRight size={16} />
+            {t.continue} <ChevronRight size={16} />
           </button>
         </div>
       )}
@@ -657,72 +1028,91 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     <div className="wizard-content">
       <div className="form-row">
         <div className="form-group flex-grow">
-          <label>Name</label>
-          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="My Mini Verse" required />
+          <label>{t.name}</label>
+          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t.myMiniVerse} required />
         </div>
         <div className="form-group small">
-          <label>Icon</label>
+          <label>{t.icon}</label>
           <input type="text" value={icon} onChange={e => setIcon(e.target.value)} maxLength={2} />
         </div>
         <div className="form-group small">
-          <label>Color</label>
+          <label>{t.color}</label>
           <input type="color" value={color} onChange={e => setColor(e.target.value)} />
         </div>
       </div>
       <div className="form-group">
-        <label>Description</label>
-        <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="What is this Mini Verse for?" />
+        <label>{t.description}</label>
+        <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder={t.whatIsMiniVerseFor} />
       </div>
       <div className="form-group">
-        <label>System Prompt</label>
-        <textarea value={systemPrompt} onChange={e => setSystemPrompt(e.target.value)} placeholder="Custom instructions for the AI..." rows={4} />
+        <label>{t.systemPrompt}</label>
+        <textarea value={systemPrompt} onChange={e => setSystemPrompt(e.target.value)} placeholder={t.customInstructions} rows={4} />
       </div>
-      {showFeatureToggles && (
-        <div className="feature-toggles">
-          <label className="toggle-item">
-            <input type="checkbox" checked={enableWebSearch} onChange={e => setEnableWebSearch(e.target.checked)} />
-            <Globe size={16} />
-            <span>Enable Web Search</span>
-            <span className="toggle-hint">AI can search the web for current information</span>
-          </label>
-          <label className="toggle-item">
-            <input type="checkbox" checked={enableAgentic} onChange={e => setEnableAgentic(e.target.checked)} />
-            <span>🤖</span>
-            <span>Enable Agentic Mode</span>
-            <span className="toggle-hint">AI can use tools to complete tasks</span>
-          </label>
-        </div>
-      )}
+      {/* Feature Toggles Section */}
+      <div className="feature-toggles-section">
+        <label className="section-label">{t.features}</label>
 
-      {/* Show indexed knowledge for quick-created miniverses */}
-      {domain === 'document_qa' && documents.length > 0 && (
+        {/* Show available toggles based on capabilities */}
+        {showFeatureToggles ? (
+          <div className="feature-toggles">
+            {capabilities.webSearch && (
+              <label className="toggle-item">
+                <input type="checkbox" checked={enableWebSearch} onChange={e => setEnableWebSearch(e.target.checked)} />
+                <Globe size={16} />
+                <span>{t.enableWebSearch}</span>
+                <span className="toggle-hint">{t.webSearchHint}</span>
+              </label>
+            )}
+            {capabilities.agentic && (
+              <label className="toggle-item">
+                <input type="checkbox" checked={enableAgentic} onChange={e => setEnableAgentic(e.target.checked)} />
+                <span>🤖</span>
+                <span>{t.enableAgenticMode}</span>
+                <span className="toggle-hint">{t.agenticHint}</span>
+              </label>
+            )}
+          </div>
+        ) : (
+          /* Show explanation why features are not available */
+          <div className="feature-unavailable-notice">
+            <span className="notice-icon">ℹ️</span>
+            <span className="notice-text">
+              {hints.featureExplanation || t.featuresOnlyInCustomMode}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Show pending files for creation mode */}
+      {!editMiniVerse && domain === 'document_qa' && pendingFiles.length > 0 && (
         <div className="indexed-knowledge-preview">
           <div className="indexed-header">
             <FileText size={16} />
-            <span>Indexed Document</span>
+            <span>{t.documentsToUpload}</span>
           </div>
           <div className="indexed-items">
-            {documents.map(doc => (
-              <div key={doc.doc_id} className="indexed-item">
-                <span className="indexed-name">{doc.filename}</span>
-                <span className="indexed-stats">{doc.chunk_count} chunks</span>
+            {pendingFiles.map((file, idx) => (
+              <div key={`pending-doc-${idx}`} className="indexed-item">
+                <span className="indexed-name">{file.name}</span>
+                <span className="indexed-stats pending">{t.readyToUpload}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {domain === 'url_qa' && urls.length > 0 && (
+      {/* Show pending URLs for creation mode */}
+      {!editMiniVerse && domain === 'url_qa' && pendingUrls.length > 0 && (
         <div className="indexed-knowledge-preview">
           <div className="indexed-header">
             <Link size={16} />
-            <span>Indexed URL</span>
+            <span>{t.urlsToIndex}</span>
           </div>
           <div className="indexed-items">
-            {urls.map(urlItem => (
-              <div key={urlItem.id} className="indexed-item">
-                <span className="indexed-name">{urlItem.title || urlItem.url}</span>
-                <span className="indexed-stats">{urlItem.chunk_count} chunks</span>
+            {pendingUrls.map((url, idx) => (
+              <div key={`pending-url-${idx}`} className="indexed-item">
+                <span className="indexed-name">{url}</span>
+                <span className="indexed-stats pending">{t.readyToIndex}</span>
               </div>
             ))}
           </div>
@@ -731,85 +1121,213 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
     </div>
   );
 
-  // Render knowledge step (documents + URLs for Custom domain when editing)
-  const renderKnowledgeStep = () => (
-    <div className="wizard-content">
-      <h3>Add Knowledge Sources</h3>
+  // Render knowledge step (documents + URLs based on domain capabilities)
+  // This is used in edit mode and for Custom domain creation
+  const renderKnowledgeStep = () => {
+    // For edit mode, use actual documents/URLs from server
+    // For creation mode, use pending files/URLs
+    const docsToShow = editMiniVerse ? documents : [];
+    const urlsToShow = editMiniVerse ? urls : [];
+    const pendingDocsCount = editMiniVerse ? 0 : pendingFiles.length;
+    const pendingUrlsCount = editMiniVerse ? 0 : pendingUrls.length;
 
-      {/* Documents Section */}
-      {showDocuments && (
-        <div className="knowledge-section">
-          <div className="section-header">
-            <label><FileText size={16} /> Documents ({documents.length})</label>
-            <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept=".pdf,.txt,.md,.doc,.docx" />
-            <button type="button" className="upload-button" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
-              {isUploading ? <Loader2 size={14} className="spinning" /> : <Upload size={14} />} Upload
-            </button>
-          </div>
-          <div className="documents-list">
-            {documents.map(doc => (
-              <div key={doc.doc_id} className="document-item">
-                <FileText size={16} />
-                <div className="document-info">
-                  <span className="document-name">{doc.filename}</span>
-                  <span className="document-meta">{doc.chunk_count} chunks</span>
+    return (
+      <div className="wizard-content">
+        <h3>{translatedHints.contentLabel}</h3>
+        <p className="step-description">{translatedHints.contentDescription}</p>
+
+        {/* Documents Section - only shown if domain supports documents */}
+        {showDocuments && (
+          <div className="knowledge-section">
+            <div className="section-header">
+              <label><FileText size={16} /> {t.documentsSection} ({docsToShow.length + pendingDocsCount})</label>
+              <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept=".pdf,.txt,.md,.doc,.docx" />
+              <button type="button" className="upload-button" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+                {isUploading ? <Loader2 size={14} className="spinning" /> : <Upload size={14} />} {t.upload}
+              </button>
+            </div>
+            <div className="documents-list">
+              {/* Show existing documents (edit mode) */}
+              {docsToShow.map(doc => (
+                <div key={doc.doc_id} className="document-item">
+                  <FileText size={16} />
+                  <div className="document-info">
+                    <span className="document-name">{doc.filename}</span>
+                    <span className="document-meta">{doc.chunk_count} {t.chunksIndicator}</span>
+                  </div>
+                  <button type="button" className="delete-doc-button" onClick={() => handleDeleteDocument(doc.doc_id)}><Trash2 size={14} /></button>
                 </div>
-                <button type="button" className="delete-doc-button" onClick={() => handleDeleteDocument(doc.doc_id)}><Trash2 size={14} /></button>
-              </div>
-            ))}
-            {documents.length === 0 && <div className="no-documents">No documents uploaded yet</div>}
-          </div>
-        </div>
-      )}
-
-      {/* URLs Section */}
-      {showUrls && (
-        <div className="knowledge-section">
-          <div className="section-header">
-            <label><Link size={16} /> URLs ({urls.length})</label>
-          </div>
-          <div className="url-input-row">
-            <input type="url" value={newUrl} onChange={e => setNewUrl(e.target.value)} placeholder="https://example.com/page" />
-            <button type="button" className="add-url-button" onClick={handleAddUrl} disabled={isAddingUrl || !newUrl.trim()}>
-              {isAddingUrl ? <Loader2 size={14} className="spinning" /> : <Link size={14} />} Add
-            </button>
-          </div>
-          <div className="urls-list">
-            {urls.map((url: MiniVerseURL) => (
-              <div key={url.id} className={`url-item ${url.status}`}>
-                <Globe size={16} />
-                <div className="url-info">
-                  <span className="url-title">{url.title || url.url}</span>
-                  <span className="url-meta">{url.chunk_count} chunks • {url.status}</span>
+              ))}
+              {/* Show pending files (creation mode) */}
+              {!editMiniVerse && pendingFiles.map((file, idx) => (
+                <div key={`pending-${idx}`} className="document-item pending">
+                  <FileText size={16} />
+                  <div className="document-info">
+                    <span className="document-name">{file.name}</span>
+                    <span className="document-meta pending">{t.readyToUpload}</span>
+                  </div>
+                  <button type="button" className="delete-doc-button" onClick={() => handleRemovePendingFile(idx)}><Trash2 size={14} /></button>
                 </div>
-                <button type="button" className="refresh-url-button" onClick={() => handleRefreshUrl(url.id)} title="Refresh content"><RefreshCw size={14} /></button>
-                <button type="button" className="delete-url-button" onClick={() => handleDeleteUrl(url.id)}><Trash2 size={14} /></button>
-              </div>
-            ))}
-            {urls.length === 0 && <div className="no-urls">No URLs added yet</div>}
+              ))}
+              {docsToShow.length === 0 && pendingDocsCount === 0 && <div className="no-documents">{t.noDocsAddedYet}</div>}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        )}
 
-  // Render test step
-  const renderTestStep = () => (
-    <div className="wizard-content">
-      <h3>Test Your Mini Verse</h3>
-      <p className="test-description">Try a sample question to see how your Mini Verse responds.</p>
-      <div className="test-input-row">
-        <input type="text" value={testQuery} onChange={e => setTestQuery(e.target.value)} placeholder="Ask a test question..." />
-        <button type="button" className="test-button" onClick={handleTest} disabled={isTesting || !testQuery.trim()}>
-          {isTesting ? <Loader2 size={14} className="spinning" /> : <Play size={14} />} Test
-        </button>
+        {/* URLs Section - only shown if domain supports URLs */}
+        {showUrls && (
+          <div className="knowledge-section">
+            <div className="section-header">
+              <label><Link size={16} /> {t.urlsSection} ({urlsToShow.length + pendingUrlsCount})</label>
+            </div>
+            <div className="url-input-row">
+              <input
+                type="url"
+                value={newUrl}
+                onChange={e => setNewUrl(e.target.value)}
+                placeholder="https://example.com/page"
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (newUrl.trim()) handleAddUrl();
+                  }
+                }}
+              />
+              <button type="button" className="add-url-button" onClick={handleAddUrl} disabled={isAddingUrl || !newUrl.trim()}>
+                {isAddingUrl ? <Loader2 size={14} className="spinning" /> : <Link size={14} />} {t.add}
+              </button>
+            </div>
+            <div className="urls-list">
+              {/* Show existing URLs (edit mode) */}
+              {urlsToShow.map((url: MiniVerseURL) => (
+                <div key={url.id} className={`url-item ${url.status}`}>
+                  <Globe size={16} />
+                  <div className="url-info">
+                    <span className="url-title">{url.title || url.url}</span>
+                    <span className="url-meta">{url.chunk_count} {t.chunksIndicator} • {url.status}</span>
+                  </div>
+                  <button type="button" className="refresh-url-button" onClick={() => handleRefreshUrl(url.id)} title={t.refreshContentTooltip}><RefreshCw size={14} /></button>
+                  <button type="button" className="delete-url-button" onClick={() => handleDeleteUrl(url.id)}><Trash2 size={14} /></button>
+                </div>
+              ))}
+              {/* Show pending URLs (creation mode) */}
+              {!editMiniVerse && pendingUrls.map((url, idx) => (
+                <div key={`pending-url-${idx}`} className="url-item pending">
+                  <Globe size={16} />
+                  <div className="url-info">
+                    <span className="url-title">{url}</span>
+                    <span className="url-meta pending">{t.readyToIndex}</span>
+                  </div>
+                  <button type="button" className="delete-url-button" onClick={() => handleRemovePendingUrl(idx)}><Trash2 size={14} /></button>
+                </div>
+              ))}
+              {urlsToShow.length === 0 && pendingUrlsCount === 0 && <div className="no-urls">{t.noUrlsAddedYet}</div>}
+            </div>
+          </div>
+        )}
+
+        {/* Show capability info if not all features are available */}
+        {(!showDocuments || !showUrls) && (
+          <div className="capability-info">
+            <span className="info-icon">💡</span>
+            <span className="info-text">
+              {!showDocuments && `${t.docUploadNotAvailable} `}
+              {!showUrls && `${t.urlIndexingNotAvailable} `}
+              {t.chooseCustomForAllFeatures}
+            </span>
+          </div>
+        )}
       </div>
-      {testResponse && (
-        <div className="test-response">
-          <label>Response:</label>
-          <div className="response-content">{testResponse}</div>
+    );
+  };
+
+  // Render test step - side-by-side prompt editor and test interface
+  const renderTestStep = () => (
+    <div className="wizard-content test-step-layout">
+      <h3>{t.testRefinePrompt}</h3>
+      <p className="test-description">
+        {t.testDescription}
+        {editMiniVerse
+          ? ` ${t.testsUseDocContextShort}`
+          : ` ${t.docsIndexedAfterFinishShort}`}
+      </p>
+
+      <div className="test-side-by-side">
+        {/* Left: System Prompt Editor */}
+        <div className="prompt-editor-panel">
+          <label className="panel-label">{t.systemPrompt}</label>
+          <textarea
+            value={systemPrompt}
+            onChange={e => setSystemPrompt(e.target.value)}
+            placeholder={t.customInstructions}
+            className="prompt-textarea"
+          />
+          <p className="prompt-hint">
+            {t.adjustPromptHintShort}
+          </p>
         </div>
-      )}
+
+        {/* Right: Test Interface */}
+        <div className="test-interface-panel">
+          <label className="panel-label">{t.testYourConfig}</label>
+          <div className="test-input-row">
+            <input
+              type="text"
+              value={testQuery}
+              onChange={e => setTestQuery(e.target.value)}
+              placeholder={t.testPlaceholderShort}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();  // Prevent form submission
+                  if (testQuery.trim() && !isTesting) handleTest();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="enhance-button"
+              onClick={handleEnhancePrompt}
+              disabled={isEnhancing || !testQuery.trim()}
+              title={t.enhancePromptTooltip}
+            >
+              {isEnhancing ? <Loader2 size={14} className="spinning" /> : <Sparkles size={14} />}
+            </button>
+            <button type="button" className="test-button" onClick={handleTest} disabled={isTesting || !testQuery.trim()}>
+              {isTesting ? <Loader2 size={14} className="spinning" /> : <Play size={14} />} {t.testStep}
+            </button>
+          </div>
+
+          {(testResponse || testThinking) && (
+            <div className="test-response">
+              <div className="response-header">
+                <label>{t.response}:</label>
+                {testRagInfo && (
+                  <span className={`rag-indicator ${testRagInfo.used ? 'active' : 'inactive'}`}>
+                    {testRagInfo.used
+                      ? `📚 ${testRagInfo.chunks} ${t.chunksIndicator}`
+                      : `⚠️ ${t.noContextIndicator}`}
+                  </span>
+                )}
+              </div>
+              {testThinking && (
+                <ThinkingBlock thinking={testThinking} />
+              )}
+              <div className="response-content message-text">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {testResponse}
+                </ReactMarkdown>
+              </div>
+            </div>
+          )}
+
+          {!testResponse && !testThinking && (
+            <div className="test-placeholder">
+              <span>💡</span>
+              <p>{t.testHint}</p>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 
@@ -818,44 +1336,101 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
   const isLastStep = currentStepIndex === steps.length - 1;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="miniverse-settings-modal wizard-mode" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>{editMiniVerse ? 'Edit Mini Verse' : 'Create Mini Verse'}</h2>
-          <button className="close-button" onClick={onClose}><X size={20} /></button>
+    <div className="miniverse-wizard-fullpage">
+      {/* Header */}
+      <div className="wizard-fullpage-header">
+        <button className="wizard-back-button" onClick={onClose}>
+          <ArrowLeft size={20} />
+          <span>{t.back}</span>
+        </button>
+        <div className="wizard-header-title">
+          {currentPreset && <span className="wizard-header-icon">{currentPreset.icon}</span>}
+          <h1>{editMiniVerse ? t.editMiniVerse : t.createMiniVerseTitle}</h1>
         </div>
-
-        {renderStepIndicator()}
-
-        <form onSubmit={handleSubmit} className="miniverse-settings-form">
-          {currentStep === 'preset' && renderPresetStep()}
-          {currentStep === 'upload' && renderUploadStep()}
-          {currentStep === 'add_url' && renderAddUrlStep()}
-          {currentStep === 'details' && renderDetailsStep()}
-          {currentStep === 'knowledge' && renderKnowledgeStep()}
-          {currentStep === 'test' && renderTestStep()}
-
-          {/* Show actions except on preset selection and upload/url steps */}
-          {currentStep !== 'preset' && !isUploadStep && (
-            <div className="wizard-actions">
-              <button type="button" className="prev-button" onClick={goPrev}>
-                <ChevronLeft size={16} /> Back
-              </button>
-              <div className="action-spacer" />
-              {canGoNext && !isLastStep ? (
-                <button type="button" className="next-button" onClick={goNext}>
-                  Next <ChevronRight size={16} />
-                </button>
-              ) : (
-                <button type="submit" className="submit-button" disabled={isLoading}>
-                  {isLoading ? <Loader2 size={16} className="spinning" /> : null}
-                  {editMiniVerse ? 'Save Changes' : 'Finish'}
-                </button>
-              )}
-            </div>
-          )}
-        </form>
+        <button className="wizard-close-button" onClick={onClose}>
+          <X size={20} />
+        </button>
       </div>
+
+      {/* Step Indicator */}
+      {renderStepIndicator()}
+
+      {/* Main Content Area */}
+      <div className="wizard-fullpage-content">
+        <div className="wizard-content-inner">
+          {isLoadingData ? (
+            <div className="wizard-loading">
+              <Loader2 size={40} className="spinning" />
+              <span>{t.loadingMiniVerseData}</span>
+            </div>
+          ) : (
+            <>
+              {currentStep === 'preset' && renderPresetStep()}
+              {currentStep === 'upload' && renderUploadStep()}
+              {currentStep === 'add_url' && renderAddUrlStep()}
+              {currentStep === 'details' && renderDetailsStep()}
+              {currentStep === 'knowledge' && renderKnowledgeStep()}
+              {currentStep === 'test' && renderTestStep()}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Upload Progress Indicator */}
+      {uploadProgress.isProcessing && (
+        <div className="upload-progress-overlay">
+          <div className="upload-progress-card">
+            <div className="upload-progress-header">
+              <Loader2 size={24} className="spinning" />
+              <h4>
+                {uploadProgress.status === 'uploading' && 'Uploading Documents...'}
+                {uploadProgress.status === 'indexing' && 'Processing & Indexing...'}
+                {uploadProgress.status === 'complete' && '✓ Complete!'}
+              </h4>
+            </div>
+
+            <div className="upload-progress-body">
+              <div className="upload-current-file">
+                <FileText size={16} />
+                <span className="file-name">{uploadProgress.currentFile}</span>
+              </div>
+
+              <div className="upload-progress-bar">
+                <div
+                  className="upload-progress-fill"
+                  style={{
+                    width: `${(uploadProgress.processedCount / uploadProgress.totalCount) * 100}%`
+                  }}
+                />
+              </div>
+
+              <div className="upload-progress-stats">
+                <span>{uploadProgress.processedCount} of {uploadProgress.totalCount} items processed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer Navigation */}
+      {currentStep !== 'preset' && !isUploadStep && (
+        <div className="wizard-fullpage-footer">
+          <button type="button" className="wizard-nav-btn prev" onClick={goPrev}>
+            <ChevronLeft size={18} /> {t.back}
+          </button>
+          <div className="wizard-footer-spacer" />
+          {canGoNext && !isLastStep ? (
+            <button type="button" className="wizard-nav-btn next" onClick={goNext}>
+              {t.next} <ChevronRight size={18} />
+            </button>
+          ) : (
+            <button type="button" className="wizard-nav-btn finish" onClick={handleSubmit} disabled={isLoading || uploadProgress.isProcessing}>
+              {isLoading ? <Loader2 size={18} className="spinning" /> : <Check size={18} />}
+              {editMiniVerse ? t.saveChanges : t.finish}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

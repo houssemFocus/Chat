@@ -12,8 +12,8 @@ User identity is managed through Flask sessions:
 from functools import wraps
 from flask import request, jsonify, g, session
 
-# Hardcoded authentication token shared by all users
-HARDCODED_AUTH_TOKEN = "chatapp-shared-token-2025"
+# Hardcoded authentication token shared by all users - REMOVED for session-only auth
+# User identity is managed strictly through Flask sessions
 
 
 def get_current_user():
@@ -58,22 +58,7 @@ def require_auth(f):
     """
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        # Get Authorization header
-        auth_header = request.headers.get('Authorization')
-
-        if not auth_header:
-            return jsonify({"error": "No authorization header"}), 401
-
-        # Check if it's a Bearer token
-        parts = auth_header.split()
-        if len(parts) != 2 or parts[0] != 'Bearer':
-            return jsonify({"error": "Invalid authorization header format"}), 401
-
-        token = parts[1]
-
-        # Validate token (simple hardcoded check)
-        if token != HARDCODED_AUTH_TOKEN:
-            return jsonify({"error": "Invalid authentication token"}), 401
+        # Validate token - REMOVED for session-only auth
 
         # Check if user has a valid session
         user_id = session.get('user_id')
@@ -102,22 +87,7 @@ def require_admin(f):
     """
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        # Get Authorization header
-        auth_header = request.headers.get('Authorization')
-
-        if not auth_header:
-            return jsonify({"error": "No authorization header"}), 401
-
-        # Check if it's a Bearer token
-        parts = auth_header.split()
-        if len(parts) != 2 or parts[0] != 'Bearer':
-            return jsonify({"error": "Invalid authorization header format"}), 401
-
-        token = parts[1]
-
-        # Validate token
-        if token != HARDCODED_AUTH_TOKEN:
-            return jsonify({"error": "Invalid authentication token"}), 401
+        # Validate token - REMOVED for session-only auth
 
         # Check if user has a valid session
         user_id = session.get('user_id')

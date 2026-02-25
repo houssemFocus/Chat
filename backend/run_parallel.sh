@@ -14,7 +14,7 @@ sleep 1
 WORKERS=4        # Number of worker processes
 THREADS=4        # Threads per worker (total: 4x4 = 16 parallel requests)
 TIMEOUT=300      # 5 min timeout for long inference
-PORT=5000
+PORT=7000
 
 echo "Configuration:"
 echo "  Workers:  $WORKERS"

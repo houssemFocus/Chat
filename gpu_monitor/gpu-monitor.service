@@ -1,0 +1,14 @@
+[Unit]
+Description=GPU Monitor Service - Exposes nvidia-smi via HTTP API
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /opt/gpu-monitor/gpu_monitor_service.py --port 9876
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

@@ -1,6 +1,10 @@
 /* ============================================
    STUNNING MODERN AUTH PAGE
-   Professional, Animated, Beautiful
+   Attijari Bank Brand Colors:
+   - Primary Orange: #F7941D (Attijari Orange)
+   - Secondary Orange: #F15A24 (Deep Orange)
+   - Navy Blue: #1B3A5F (Dark Navy)
+   - Light Navy: #2C5282 (Accent Blue)
    ============================================ */
 
 /* Override body overflow for auth pages */
@@ -16,89 +20,48 @@ body:has(.auth-container) {
   align-items: center;
   justify-content: center;
   position: relative;
-  background: #1f2937;
-  padding: 20px 0; /* Add vertical padding */
+  background: transparent; /* Transparent to show video background */
+  padding: 20px 0;
   width: 100%;
 }
 
-/* Animated Background */
-.auth-background {
-  position: fixed; /* Changed from absolute to fixed */
+/* Video Background Container */
+.video-background {
+  position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 100vh; /* Use viewport height */
+  width: 100vw;
+  height: 100vh;
   overflow: hidden;
-  z-index: 0;
-  pointer-events: none; /* Allow clicks to pass through */
+  z-index: -1;
+  background: #1B3A5F; /* Fallback color if video fails */
 }
 
-/* Gradient Orbs - Floating animated blobs */
-.gradient-orb {
+/* Background Video - Full screen fit */
+.bg-video {
   position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.6;
-  animation: float 20s ease-in-out infinite;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  object-position: center;
+  z-index: -1;
 }
 
-.orb-1 {
-  width: 500px;
-  height: 500px;
-  background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%); /* Blue gradient */
-  top: -10%;
-  left: -10%;
-  animation-delay: 0s;
-}
-
-.orb-2 {
-  width: 400px;
-  height: 400px;
-  background: linear-gradient(135deg, #fbbf24 0%, #fcd34d 100%); /* Yellow gradient */
-  bottom: -10%;
-  right: -10%;
-  animation-delay: 5s;
-}
-
-.orb-3 {
-  width: 350px;
-  height: 350px;
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%); /* Light blue gradient */
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  animation-delay: 10s;
-}
-
-@keyframes float {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(30px, -30px) scale(1.1); }
-  66% { transform: translate(-20px, 20px) scale(0.9); }
-}
-
-/* Floating Particles */
-.floating-particles {
+/* Video Overlay - Attijari Navy with transparency for readability */
+.video-overlay {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
-  top: 0;
-  left: 0;
-}
-
-.particle {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.5);
-  border-radius: 50%;
-  animation: particleFloat linear infinite;
-}
-
-@keyframes particleFloat {
-  0% { transform: translateY(100vh) scale(0); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translateY(-100vh) scale(1); opacity: 0; }
+  background: linear-gradient(
+    135deg,
+    rgba(27, 58, 95, 0.3) 0%,
+    rgba(27, 58, 95, 0.2) 50%,
+    rgba(44, 82, 130, 0.2) 100%
+  );
 }
 
 /* Main Content */
@@ -111,7 +74,15 @@ body:has(.auth-container) {
   margin: 0 auto;
   padding: 40px;
   gap: 60px;
-  align-items: flex-start; /* Changed from center to flex-start for better scrolling */
+  align-items: flex-start;
+}
+
+/* Centered layout for simple login */
+.auth-content.auth-content-centered {
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 20px;
 }
 
 /* ============================================
@@ -140,21 +111,41 @@ body:has(.auth-container) {
   position: relative;
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%); /* Blue gradient */
+  background: linear-gradient(135deg, #F7941D 0%, #F15A24 100%); /* Attijari Orange gradient */
   border-radius: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 40px rgba(30, 64, 175, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+  box-shadow: 0 10px 40px rgba(247, 148, 29, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
   animation: pulse 3s ease-in-out infinite;
   overflow: visible;
+}
+
+/* Attijari Bank Logo Styles */
+.logo-icon.attijari-logo {
+  width: 100px;
+  height: 100px;
+  background: white;
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 10px 40px rgba(247, 148, 29, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+}
+
+.logo-icon.attijari-logo::before {
+  background: linear-gradient(135deg, #F7941D, #F15A24);
+}
+
+.bank-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .logo-icon::before {
   content: '';
   position: absolute;
   inset: -2px;
-  background: linear-gradient(135deg, #2563eb, #fbbf24);
+  background: linear-gradient(135deg, #F7941D, #1B3A5F);
   border-radius: 22px;
   z-index: -1;
   opacity: 0.3;
@@ -170,19 +161,19 @@ body:has(.auth-container) {
   position: absolute;
   top: -8px;
   right: -8px;
-  color: #fbbf24; /* Yellow for sparkle */
+  color: #F7941D; /* Attijari Orange for sparkle */
   animation: sparkle 2s ease-in-out infinite;
-  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.6));
+  filter: drop-shadow(0 0 8px rgba(247, 148, 29, 0.6));
 }
 
 @keyframes pulse {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 10px 40px rgba(30, 64, 175, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+    box-shadow: 0 10px 40px rgba(247, 148, 29, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
   }
   50% {
     transform: scale(1.05);
-    box-shadow: 0 15px 50px rgba(59, 130, 246, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+    box-shadow: 0 15px 50px rgba(247, 148, 29, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
   }
 }
 
@@ -194,7 +185,7 @@ body:has(.auth-container) {
 .brand-title {
   font-size: 48px;
   font-weight: 800;
-  background: linear-gradient(135deg, #fff 0%, #2563eb 50%, #fbbf24 100%); /* White to blue to yellow */
+  background: linear-gradient(135deg, #fff 0%, #FDB347 50%, #F7941D 100%); /* White to Light Orange to Attijari Orange */
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -268,7 +259,7 @@ body:has(.auth-container) {
 .feature-icon {
   width: 48px;
   height: 48px;
-  background: linear-gradient(135deg, rgba(30, 64, 175, 0.3) 0%, rgba(59, 130, 246, 0.3) 100%); /* Blue gradient */
+  background: linear-gradient(135deg, rgba(247, 148, 29, 0.2) 0%, rgba(241, 90, 36, 0.2) 100%); /* Attijari Orange gradient */
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -277,7 +268,7 @@ body:has(.auth-container) {
 }
 
 .feature-icon svg {
-  color: #fbbf24; /* Yellow for icons */
+  color: #F7941D; /* Attijari Orange for icons */
 }
 
 .feature-text h3 {
@@ -320,13 +311,23 @@ body:has(.auth-container) {
 .auth-header {
   text-align: center;
   margin-bottom: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.auth-header .logo-icon.attijari-logo {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 8px;
 }
 
 .auth-title {
   font-size: 32px;
   font-weight: 800;
-  color: #1f2937; /* Dark gray for better contrast */
-  margin: 0 0 8px 0;
+  color: #1B3A5F; /* Attijari Navy */
+  margin: 0;
 }
 
 .auth-subtitle {
@@ -349,12 +350,18 @@ body:has(.auth-container) {
   gap: 8px;
 }
 
-.form-group label {
+.form-group label,
+.form-label {
   font-size: 14px;
   font-weight: 600;
-  color: #1f2937; /* Dark gray for better readability */
+  color: #000000; /* Black for better readability */
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.form-label svg {
+  color: #000000; /* Black icons */
 }
 
 .input-wrapper {
@@ -372,7 +379,7 @@ body:has(.auth-container) {
 }
 
 .input-wrapper:focus-within .input-icon {
-  color: #2563eb; /* Blue */
+  color: #F7941D; /* Attijari Orange */
 }
 
 .input-with-icon {
@@ -389,14 +396,14 @@ body:has(.auth-container) {
 }
 
 .input-with-icon::placeholder {
-  color: #9ca3af; /* Gray placeholder for better visibility */
+  color: #000000; /* Black placeholder */
   opacity: 1;
 }
 
 .input-with-icon:focus {
   outline: none;
-  border-color: #2563eb; /* Blue */
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+  border-color: #F7941D; /* Attijari Orange */
+  box-shadow: 0 0 0 4px rgba(247, 148, 29, 0.15);
   transform: translateY(-2px);
 }
 
@@ -425,7 +432,7 @@ body:has(.auth-container) {
 .form-group input:not(.input-with-icon)::placeholder,
 .form-group input[type="text"]::placeholder,
 .form-group input[type="password"]::placeholder {
-  color: #9ca3af; /* Gray placeholder for better visibility */
+  color: #000000; /* Black placeholder */
   opacity: 1;
 }
 
@@ -433,8 +440,8 @@ body:has(.auth-container) {
 .form-group input[type="text"]:focus,
 .form-group input[type="password"]:focus {
   outline: none;
-  border-color: #2563eb; /* Blue */
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+  border-color: #F7941D; /* Attijari Orange */
+  box-shadow: 0 0 0 4px rgba(247, 148, 29, 0.15);
   transform: translateY(-2px);
 }
 
@@ -445,7 +452,7 @@ body:has(.auth-container) {
   font-size: 16px;
   font-weight: 600;
   color: white;
-  background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%); /* Blue gradient */
+  background: linear-gradient(135deg, #F15A24 0%, #F7941D 100%); /* Attijari Orange gradient */
   border: none;
   border-radius: 12px;
   cursor: pointer;
@@ -454,12 +461,12 @@ body:has(.auth-container) {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 15px rgba(30, 64, 175, 0.4);
+  box-shadow: 0 4px 15px rgba(247, 148, 29, 0.4);
 }
 
 .auth-button:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
+  box-shadow: 0 6px 20px rgba(247, 148, 29, 0.6);
 }
 
 .auth-button:active:not(:disabled) {
@@ -497,23 +504,55 @@ body:has(.auth-container) {
   padding: 14px;
   font-size: 15px;
   font-weight: 600;
-  color: #2563eb; /* Blue */
-  background: rgba(37, 99, 235, 0.1);
-  border: 2px solid rgba(37, 99, 235, 0.2);
+  color: #1B3A5F; /* Attijari Navy */
+  background: rgba(27, 58, 95, 0.1);
+  border: 2px solid rgba(27, 58, 95, 0.2);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
 .auth-secondary-button:hover:not(:disabled) {
-  background: rgba(37, 99, 235, 0.15);
-  border-color: rgba(37, 99, 235, 0.3);
+  background: rgba(27, 58, 95, 0.15);
+  border-color: rgba(27, 58, 95, 0.3);
   transform: translateY(-2px);
 }
 
 .auth-secondary-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* AD Login Styles */
+.ad-login-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.ad-login-info .ad-icon {
+  color: #F7941D;
+  opacity: 0.9;
+}
+
+.ad-login-info p {
+  color: #6b7280;
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 280px;
+}
+
+.ad-login-button {
+  background: linear-gradient(135deg, #F15A24 0%, #F7941D 100%);
+  box-shadow: 0 4px 15px rgba(247, 148, 29, 0.4);
+}
+
+.ad-login-button:hover:not(:disabled) {
+  background: linear-gradient(135deg, #E04A14 0%, #F7941D 100%);
+  box-shadow: 0 6px 20px rgba(247, 148, 29, 0.6);
 }
 
 /* Error Message */
@@ -577,10 +616,10 @@ body:has(.auth-container) {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: linear-gradient(135deg, rgba(30, 64, 175, 0.1) 0%, rgba(37, 99, 235, 0.1) 100%); /* Blue gradient */
+  background: linear-gradient(135deg, rgba(27, 58, 95, 0.1) 0%, rgba(44, 82, 130, 0.1) 100%); /* Navy gradient */
   border-radius: 20px;
   font-size: 13px;
-  color: #1e40af; /* Dark blue for better contrast */
+  color: #1B3A5F; /* Attijari Navy for better contrast */
   font-weight: 600;
 }
 
@@ -746,9 +785,9 @@ body:has(.auth-container) {
 }
 
 .token-validation.valid {
-  color: #2563eb; /* Blue for valid state */
-  background: rgba(37, 99, 235, 0.15);
-  border: 1px solid rgba(37, 99, 235, 0.3);
+  color: #1B3A5F; /* Attijari Navy for valid state */
+  background: rgba(27, 58, 95, 0.15);
+  border: 1px solid rgba(27, 58, 95, 0.3);
 }
 
 .token-validation.invalid {
@@ -772,23 +811,23 @@ body:has(.auth-container) {
 }
 
 .auth-link {
-  color: #1e40af; /* Dark blue for better contrast */
+  color: #F7941D; /* Attijari Orange for better contrast */
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .auth-link:hover {
-  color: #1e3a8a; /* Even darker blue on hover */
+  color: #F15A24; /* Deeper orange on hover */
   text-decoration: underline;
 }
 
 .auth-welcome-message {
   padding: 16px;
-  background: linear-gradient(135deg, rgba(30, 64, 175, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(247, 148, 29, 0.05) 0%, rgba(253, 179, 71, 0.05) 100%);
   border-radius: 12px;
   margin-bottom: 24px;
-  border: 1px solid rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(247, 148, 29, 0.1);
 }
 
 .auth-welcome-message p {
@@ -800,7 +839,7 @@ body:has(.auth-container) {
 }
 
 .auth-welcome-message .icon {
-  color: #1e40af; /* Dark blue */
+  color: #F7941D; /* Attijari Orange */
 }
 
 /* ============================================
@@ -815,7 +854,7 @@ body:has(.auth-container) {
 
 /* Focus visible for accessibility */
 *:focus-visible {
-  outline: 2px solid #2563eb; /* Blue */
+  outline: 2px solid #F7941D; /* Attijari Orange */
   outline-offset: 2px;
 }
 

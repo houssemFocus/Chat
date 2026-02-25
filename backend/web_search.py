@@ -1,18 +1,22 @@
 """
-Web Search Module using Tavily.
-Provides high-quality web search functionality with AI-powered results.
+Web Search Module (Client Mode).
+Connects to the dedicated WebSearch microservice.
 """
 
-from typing import List, Dict, Any, Optional
-from tavily import TavilyClient
+import logging
+import requests
+import os
+from typing import Dict, Any, Optional
 
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Tavily API key
-TAVILY_API_KEY = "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"
-
+# WebSearch Service URL
+WEBSEARCH_SERVICE_URL = os.environ.get("WEBSEARCH_SERVICE_URL", "http://websearch:8001")
 
 class WebSearchTool:
-    """Handles web search using Tavily search engine."""
+    """Client for the WebSearch service."""
 
     @staticmethod
     def search(
@@ -23,79 +27,96 @@ class WebSearchTool:
         timelimit: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Perform a web search using Tavily.
-
-        Args:
-            query: Search query string
-            max_results: Maximum number of results to return (default: 5)
-            region: Region code (not used by Tavily, kept for API compatibility)
-            safesearch: Safe search setting (not used by Tavily, kept for API compatibility)
-            timelimit: Time limit for results (not used by Tavily, kept for API compatibility)
-
-        Returns:
-            Dictionary containing:
-                - success: Boolean indicating if search was successful
-                - query: The search query used
-                - results: List of search results with title, url, and snippet
-                - count: Number of results returned
-                - error: Error message if search failed
+        Perform a web search by calling the WebSearch microservice.
         """
         try:
-            # Initialize Tavily client
-            client = TavilyClient(TAVILY_API_KEY)
-
-            # Perform search
-            response = client.search(
-                query=query,
-                max_results=max_results
-            )
-
-            # Format results
-            formatted_results = []
-            for result in response.get('results', []):
-                formatted_results.append({
-                    'title': result.get('title', ''),
-                    'url': result.get('url', ''),
-                    'snippet': result.get('content', '')
-                })
-
-            return {
-                'success': True,
-                'query': query,
-                'results': formatted_results,
-                'count': len(formatted_results)
+            payload = {
+                "query": query,
+                "max_results": max_results,
+                "timelimit": timelimit
             }
+            
+            # Use a session with trust_env=False to bypass environment proxies for internal calls
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(
+                    f"{WEBSEARCH_SERVICE_URL}/search", 
+                    json=payload, 
+                    timeout=30
+                )
+            
+            if response.status_code != 200:
+                logger.error(f"WebSearch service returned {response.status_code}: {response.text}")
+                return {
+                    'success': False,
+                    'query': query,
+                    'results': [],
+                    'count': 0,
+                    'error': f"Service Error: {response.text}"
+                }
+                
+            return response.json()
 
         except Exception as e:
             error_msg = str(e)
-            print(f"Web search error: {error_msg}")
-            # Return a more user-friendly error message
-            if "timeout" in error_msg.lower():
-                error_msg = "Search request timed out. Please try again."
-            elif "connection" in error_msg.lower():
-                error_msg = "Unable to connect to search service. Please check your internet connection."
-            elif "api" in error_msg.lower() or "key" in error_msg.lower():
-                error_msg = "Search API error. Please check API configuration."
-
+            logger.error(f"Web search client error: {error_msg}")
             return {
                 'success': False,
                 'query': query,
                 'results': [],
                 'count': 0,
-                'error': error_msg
+                'error': f"Client Error: {error_msg}"
+            }
+
+    @staticmethod
+    def scrape_url(
+        url: str,
+        # FIX: Default extract_images to FALSE — image processing calls Ollama vision per image
+        # which can take 60s each × 10 images = 600s, causing gateway timeouts in AKS.
+        # Pass extract_images=True explicitly only when vision processing is actually needed.
+        extract_images: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Scrape a URL by calling the WebSearch microservice.
+        """
+        try:
+            payload = {
+                "url": url,
+                "extract_images": extract_images
+            }
+            
+            # Use a session with trust_env=False to completely ignore environment proxies (HTTP_PROXY/HTTPS_PROXY)
+            # for this internal service-to-service call.
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(
+                    f"{WEBSEARCH_SERVICE_URL}/scrape", 
+                    json=payload, 
+                    timeout=60
+                )
+            
+            if response.status_code != 200:
+                logger.error(f"WebSearch service (scrape) returned {response.status_code}: {response.text}")
+                return {
+                    'success': False,
+                    'url': url,
+                    'error': f"Service Error: {response.text}"
+                }
+                
+            return response.json()
+
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Web search client scrape error: {error_msg}")
+            return {
+                'success': False,
+                'url': url,
+                'error': f"Client Error: {error_msg}"
             }
     
     @staticmethod
     def format_search_results_for_context(search_data: Dict[str, Any]) -> str:
-        """
-        Format search results into a text string suitable for LLM context.
-        
-        Args:
-            search_data: Dictionary returned from search() method
-        
-        Returns:
-            Formatted string with search results
-        """
+        """Format search results locally (same logic as before)."""
         if not search_data.get('success') or not search_data.get('results'):
             return ""
         
@@ -117,17 +138,7 @@ class WebSearchTool:
         max_results: int = 5,
         timelimit: Optional[str] = None
     ) -> str:
-        """
-        Convenience method to search and return formatted results in one call.
-        
-        Args:
-            query: Search query string
-            max_results: Maximum number of results to return
-            timelimit: Time limit for results
-        
-        Returns:
-            Formatted string with search results ready for LLM context
-        """
+        """Convenience method to search and format."""
         search_data = WebSearchTool.search(
             query=query,
             max_results=max_results,
@@ -135,3 +146,95 @@ class WebSearchTool:
         )
         return WebSearchTool.format_search_results_for_context(search_data)
 
+
+class WebSearchRAG:
+    """Client for the WebSearch service (RAG mode)."""
+
+    @classmethod
+    def search_with_rag(
+        cls,
+        query: str,
+        max_results: int = 5,
+        top_k: int = 5,
+        timelimit: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Perform RAG web search by calling the WebSearch microservice.
+        """
+        try:
+            payload = {
+                "query": query,
+                "max_results": max_results,
+                "top_k": top_k,
+                "timelimit": timelimit
+            }
+            
+            # Use a session with trust_env=False for internal cluster communication
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(
+                    f"{WEBSEARCH_SERVICE_URL}/search/rag", 
+                    json=payload, 
+                    timeout=360
+                )
+            
+            if response.status_code != 200:
+                logger.error(f"WebSearch service (RAG) returned {response.status_code}: {response.text}")
+                return {
+                    'success': False,
+                    'error': f"Service Error: {response.text}",
+                    'query': query,
+                    'chunks': [],
+                    'sources': []
+                }
+                
+            return response.json()
+
+        except Exception as e:
+            logger.error(f"WebSearch client (RAG) error: {e}")
+            return {
+                'success': False,
+                'error': f"Client Error: {str(e)}",
+                'query': query,
+                'chunks': [],
+                'sources': []
+            }
+
+    @classmethod
+    def format_rag_results_for_context(cls, rag_data: Dict[str, Any]) -> str:
+        """Format RAG search results locally."""
+        if not rag_data.get('success') or not rag_data.get('chunks'):
+            return ""
+
+        context_parts = [
+            f"### Web Search Results for: '{rag_data['query']}'",
+            f"*{len(rag_data['chunks'])} relevant excerpts from {len(rag_data.get('sources', []))} sources*\n"
+        ]
+
+        for i, chunk in enumerate(rag_data['chunks'], 1):
+            relevance = chunk.get('relevance_score', 0)
+            context_parts.append(
+                f"**[{i}] From: {chunk['title']}** _(relevance: {relevance:.2f})_\n"
+                f"{chunk['content']}\n"
+                f"Source: {chunk['source']}\n"
+            )
+
+        return "\n".join(context_parts)
+
+    @classmethod
+    def search_and_format_rag(
+        cls,
+        query: str,
+        max_results: int = 5,
+        top_k: int = 5,
+        timelimit: Optional[str] = None,
+    ) -> tuple[str, Dict[str, Any]]:
+        """Convenience method."""
+        rag_data = cls.search_with_rag(
+            query=query,
+            max_results=max_results,
+            top_k=top_k,
+            timelimit=timelimit
+        )
+        formatted = cls.format_rag_results_for_context(rag_data)
+        return formatted, rag_data

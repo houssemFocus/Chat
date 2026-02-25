@@ -68,19 +68,19 @@ export const getModelInfo = (modelName: string): ModelInfo => {
 
   // Vision/Multimodal Models
   if (name.includes('vision') ||
-      name.includes('llava') ||
-      name.includes('minicpm-v') ||
-      name.includes('qwen3-vl') ||
-      name.includes('gemma2:12b') ||
-      name.includes('gemma2:27b') ||
-      name.includes('gemma-12b') ||
-      name.includes('gemma-27b') ||
-      name.includes('gemma3:4b') ||
-      name.includes('gemma3-4b') ||
-      name.includes('gemma3:12b') ||
-      name.includes('gemma3:27b') ||
-      name.includes('gemma3-12b') ||
-      name.includes('gemma3-27b')) {
+    name.includes('llava') ||
+    name.includes('minicpm-v') ||
+    name.includes('qwen3-vl') ||
+    name.includes('gemma2:12b') ||
+    name.includes('gemma2:27b') ||
+    name.includes('gemma-12b') ||
+    name.includes('gemma-27b') ||
+    name.includes('gemma3:4b') ||
+    name.includes('gemma3-4b') ||
+    name.includes('gemma3:12b') ||
+    name.includes('gemma3:27b') ||
+    name.includes('gemma3-12b') ||
+    name.includes('gemma3-27b')) {
     return {
       category: 'Multimodal',
       description: 'Models that understand both text and images',
@@ -187,17 +187,17 @@ export const getParameterSize = (modelName: string): string | null => {
 // Group models by category
 export const groupModelsByCategory = (models: Model[]): Map<string, Model[]> => {
   const grouped = new Map<string, Model[]>();
-  
+
   models.forEach(model => {
     const info = getModelInfo(model.name);
     const category = info.category;
-    
+
     if (!grouped.has(category)) {
       grouped.set(category, []);
     }
     grouped.get(category)!.push(model);
   });
-  
+
   return grouped;
 };
 
@@ -219,29 +219,32 @@ export const isMultimodalModel = (modelName: string): boolean => {
 
   // Check if model is in the Multimodal category
   return name.includes('vision') ||
-         name.includes('llava') ||
-         name.includes('minicpm-v') ||
-         name.includes('qwen3-vl') ||
-         name.includes('gemma2:12b') ||
-         name.includes('gemma2:27b') ||
-         name.includes('gemma-12b') ||
-         name.includes('gemma-27b') ||
-         name.includes('gemma3:4b') ||
-         name.includes('gemma3-4b') ||
-         name.includes('gemma3:12b') ||
-         name.includes('gemma3:27b') ||
-         name.includes('gemma3-12b') ||
-         name.includes('gemma3-27b');
+    name.includes('llava') ||
+    name.includes('minicpm-v') ||
+    name.includes('qwen3-vl') ||
+    name.includes('gemma2:12b') ||
+    name.includes('gemma2:27b') ||
+    name.includes('gemma-12b') ||
+    name.includes('gemma-27b') ||
+    name.includes('gemma3:4b') ||
+    name.includes('gemma3-4b') ||
+    name.includes('gemma3:12b') ||
+    name.includes('gemma3:27b') ||
+    name.includes('gemma3-12b') ||
+    name.includes('gemma3-27b');
 };
 
 // Get a default multimodal model from available models
 export const getDefaultMultimodalModel = (models: Model[]): string | null => {
   // Priority order for multimodal models
+  // qwen3-vl:32b is the preferred vision model for chat image processing
   const preferredModels = [
+    'qwen3-vl:32b',
+    'qwen3-vl:8b',
+    'qwen3-vl',
     'gemma3:4b',
     'llava',
     'minicpm-v',
-    'qwen3-vl',
     'gemma3:12b',
     'gemma3:27b',
     'gemma2:12b',

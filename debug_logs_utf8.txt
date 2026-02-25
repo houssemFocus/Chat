@@ -1,0 +1,500 @@
+﻿chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:00:02] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:00:32] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:01:02] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:01:32] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:02:02] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:02:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:03:03] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:03:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:04:03] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:04:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:05:03] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:05:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:06:03] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:06:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:07:03] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:07:33] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:08:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:08:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:09:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:09:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:10:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:10:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:11:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:11:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:12:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:12:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:13:04] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:13:34] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:14:05] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:14:35] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:15:05] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:15:35] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:16:05] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:16:35] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:17:05] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:17:35] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:18:05] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 17:18:35] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:57:07] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:57:37] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:58:07] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:58:37] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:59:07] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 18:59:37] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:00:07] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:00:37] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:01:08] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:01:38] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:02:08] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:02:38] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:03:08] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:03:38] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:04:08] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:04:38] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:05:08] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:05:38] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:06:09] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:06:39] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:07:09] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:07:39] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:08:09] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:08:39] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:09:09] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:09:39] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:10:09] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:10:39] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:11:10] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:11:40] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:12:10] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:12:40] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:13:10] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:13:40] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:14:10] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:14:40] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:15:10] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:15:41] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:16:11] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:16:41] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:17:11] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:17:41] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:18:11] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:18:41] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:19:11] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:19:41] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:20:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:20:42] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:21:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:21:42] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:22:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:22:42] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:23:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:23:42] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:24:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:24:42] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:25:12] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:25:43] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:26:13] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:26:43] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:27:13] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:27:43] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:28:13] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:28:43] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:29:13] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:29:43] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:30:13] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:30:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:31:14] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:31:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:32:14] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:32:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:33:14] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:33:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:34:14] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:34:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:35:14] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:35:44] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:36:15] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:36:45] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:37:15] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:37:45] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:38:15] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:38:45] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:39:15] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:39:45] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:40:15] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:40:45] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:41:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:41:46] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:42:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:42:46] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:43:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:43:46] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:44:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:44:46] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:45:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:45:46] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:46:16] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:46:47] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:47:17] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:47:47] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:48:17] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:48:47] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:49:17] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:49:47] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:50:17] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:50:47] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:51:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:51:48] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:52:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:52:48] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:53:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:53:48] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:54:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:54:48] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:55:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:55:48] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:56:18] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:56:49] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:57:19] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:57:49] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:58:19] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:58:49] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:59:19] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 19:59:49] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:00:19] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:00:49] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:01:19] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:01:50] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:15] "[31m[1mGET /api/auth/verify HTTP/1.1[0m" 401 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:16] "GET /api/auth/check-setup HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:02:20] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [AUTH] Attempting login for user: AdminChatABT
+chatapp-backend  | [AUTH] User 'AdminChatABT' is a local test user, trying local auth
+chatapp-backend  | [AUTH] Local authentication successful for: AdminChatABT
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:35] "POST /api/auth/oidc/login HTTP/1.1" 200 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:35] "GET /api/conversations HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:35] "GET /api/settings/llm HTTP/1.1" 200 -
+chatapp-backend  | INFO:miniverse_rag_service:Γ£ô Using Ollama embeddings: qwen3-embedding:8b at http://172.21.29.2:11434
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:miniverse_rag_service:Γ£ô Mini Verse RAG Service initialized with Qdrant at chatapp-qdrant:6333
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=b848aec3-b594-4f57-b45b-f39b1433a675, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=b848aec3-b594-4f57-b45b-f39b1433a675, user=1): found 2 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_b848aec3-b594-4f57-b45b-f39b1433a675/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_b848aec3-b594-4f57-b45b-f39b1433a675 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_b848aec3-b594-4f57-b45b-f39b1433a675/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=aa6d5b97-6354-4803-861c-0b4a657f0a54, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=aa6d5b97-6354-4803-861c-0b4a657f0a54, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_aa6d5b97-6354-4803-861c-0b4a657f0a54/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_aa6d5b97-6354-4803-861c-0b4a657f0a54 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_aa6d5b97-6354-4803-861c-0b4a657f0a54/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=dc7b6368-06ce-4046-917a-2e6b9a9f3a32, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=dc7b6368-06ce-4046-917a-2e6b9a9f3a32, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_dc7b6368-06ce-4046-917a-2e6b9a9f3a32/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_dc7b6368-06ce-4046-917a-2e6b9a9f3a32 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_dc7b6368-06ce-4046-917a-2e6b9a9f3a32/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=281190fe-829f-41d7-bb7b-18f7cae5ab69, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=281190fe-829f-41d7-bb7b-18f7cae5ab69, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_281190fe-829f-41d7-bb7b-18f7cae5ab69/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_281190fe-829f-41d7-bb7b-18f7cae5ab69 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_281190fe-829f-41d7-bb7b-18f7cae5ab69/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=050b090f-1784-4158-8f14-6e3860e09918, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=050b090f-1784-4158-8f14-6e3860e09918, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_050b090f-1784-4158-8f14-6e3860e09918/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_050b090f-1784-4158-8f14-6e3860e09918 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_050b090f-1784-4158-8f14-6e3860e09918/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=5db7af24-1dcf-49d7-83fb-69fc0405b0ef, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=5db7af24-1dcf-49d7-83fb-69fc0405b0ef, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_5db7af24-1dcf-49d7-83fb-69fc0405b0ef/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_5db7af24-1dcf-49d7-83fb-69fc0405b0ef "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_5db7af24-1dcf-49d7-83fb-69fc0405b0ef/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=2edec68f-1517-4ada-ae25-2e9e8ce84c74, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=2edec68f-1517-4ada-ae25-2e9e8ce84c74, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2edec68f-1517-4ada-ae25-2e9e8ce84c74/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2edec68f-1517-4ada-ae25-2e9e8ce84c74 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_2edec68f-1517-4ada-ae25-2e9e8ce84c74/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=34779852-f562-4e1e-ba27-400d18f40fd3, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=34779852-f562-4e1e-ba27-400d18f40fd3, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_34779852-f562-4e1e-ba27-400d18f40fd3/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_34779852-f562-4e1e-ba27-400d18f40fd3 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_34779852-f562-4e1e-ba27-400d18f40fd3/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=95ec177c-ab64-42b7-bfba-15e10eedb6f6, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=95ec177c-ab64-42b7-bfba-15e10eedb6f6, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_95ec177c-ab64-42b7-bfba-15e10eedb6f6/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_95ec177c-ab64-42b7-bfba-15e10eedb6f6 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_95ec177c-ab64-42b7-bfba-15e10eedb6f6/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=280f90a8-9d77-4b65-a461-a163b83e8907, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=280f90a8-9d77-4b65-a461-a163b83e8907, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_280f90a8-9d77-4b65-a461-a163b83e8907/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_280f90a8-9d77-4b65-a461-a163b83e8907 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_280f90a8-9d77-4b65-a461-a163b83e8907/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=ca9e02a8-7ffe-4030-a00f-3266538b2491, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=ca9e02a8-7ffe-4030-a00f-3266538b2491, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_ca9e02a8-7ffe-4030-a00f-3266538b2491/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_ca9e02a8-7ffe-4030-a00f-3266538b2491 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_ca9e02a8-7ffe-4030-a00f-3266538b2491/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=e3327b05-999e-4009-b2bb-ad78d192debd, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=e3327b05-999e-4009-b2bb-ad78d192debd, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_e3327b05-999e-4009-b2bb-ad78d192debd/exists "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=a4beb33a-8412-4ce5-8c3d-78b41961eeb3, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=a4beb33a-8412-4ce5-8c3d-78b41961eeb3, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_a4beb33a-8412-4ce5-8c3d-78b41961eeb3/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_a4beb33a-8412-4ce5-8c3d-78b41961eeb3 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_a4beb33a-8412-4ce5-8c3d-78b41961eeb3/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=82fc7509-af30-4aa9-bfbc-952fd1f15015, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=82fc7509-af30-4aa9-bfbc-952fd1f15015, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_82fc7509-af30-4aa9-bfbc-952fd1f15015/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_82fc7509-af30-4aa9-bfbc-952fd1f15015 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_82fc7509-af30-4aa9-bfbc-952fd1f15015/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=2eacd780-270b-4deb-b36c-9a23ab45fdde, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=2eacd780-270b-4deb-b36c-9a23ab45fdde, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2eacd780-270b-4deb-b36c-9a23ab45fdde/exists "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=0785cdde-3db9-4970-9bea-a9b625f5f199, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=0785cdde-3db9-4970-9bea-a9b625f5f199, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_0785cdde-3db9-4970-9bea-a9b625f5f199/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_0785cdde-3db9-4970-9bea-a9b625f5f199 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_0785cdde-3db9-4970-9bea-a9b625f5f199/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=bb6b37e6-bd9b-45d2-9b82-d86bf1f1a6e5, user=1): found 3 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=bb6b37e6-bd9b-45d2-9b82-d86bf1f1a6e5, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_bb6b37e6-bd9b-45d2-9b82-d86bf1f1a6e5/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_bb6b37e6-bd9b-45d2-9b82-d86bf1f1a6e5 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_bb6b37e6-bd9b-45d2-9b82-d86bf1f1a6e5/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=84de6168-5473-434d-9f6d-8f40d9eb91ef, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=84de6168-5473-434d-9f6d-8f40d9eb91ef, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_84de6168-5473-434d-9f6d-8f40d9eb91ef/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_84de6168-5473-434d-9f6d-8f40d9eb91ef "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_84de6168-5473-434d-9f6d-8f40d9eb91ef/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=2bdcc29b-cb99-4142-b9c4-bb5d581b9713, user=1): found 3 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=2bdcc29b-cb99-4142-b9c4-bb5d581b9713, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2bdcc29b-cb99-4142-b9c4-bb5d581b9713/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2bdcc29b-cb99-4142-b9c4-bb5d581b9713 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_2bdcc29b-cb99-4142-b9c4-bb5d581b9713/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=77f8e73e-c0a7-4bf0-b7a8-edeafa52d668, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=77f8e73e-c0a7-4bf0-b7a8-edeafa52d668, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_77f8e73e-c0a7-4bf0-b7a8-edeafa52d668/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_77f8e73e-c0a7-4bf0-b7a8-edeafa52d668 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_77f8e73e-c0a7-4bf0-b7a8-edeafa52d668/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=cf98c1d5-c27d-476c-a7aa-94679e7c33bc, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=cf98c1d5-c27d-476c-a7aa-94679e7c33bc, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_cf98c1d5-c27d-476c-a7aa-94679e7c33bc/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_cf98c1d5-c27d-476c-a7aa-94679e7c33bc "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_cf98c1d5-c27d-476c-a7aa-94679e7c33bc/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=c31358f1-0101-4f39-bc1b-907fc8aad465, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=c31358f1-0101-4f39-bc1b-907fc8aad465, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_c31358f1-0101-4f39-bc1b-907fc8aad465/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_c31358f1-0101-4f39-bc1b-907fc8aad465 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_c31358f1-0101-4f39-bc1b-907fc8aad465/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=2e71bfb0-f813-4f3b-a64c-1f0a149646e1, user=1): found 1 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=2e71bfb0-f813-4f3b-a64c-1f0a149646e1, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2e71bfb0-f813-4f3b-a64c-1f0a149646e1/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_2e71bfb0-f813-4f3b-a64c-1f0a149646e1 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_2e71bfb0-f813-4f3b-a64c-1f0a149646e1/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=a7718807-bfd8-433d-9d71-29552629da39, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=a7718807-bfd8-433d-9d71-29552629da39, user=1): found 0 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_a7718807-bfd8-433d-9d71-29552629da39/exists "HTTP/1.1 200 OK"
+chatapp-backend  | [DEBUG] get_mini_verse_documents(mv=b4e95643-1e04-4090-9ff3-00c2c5573ad7, user=1): found 0 docs
+chatapp-backend  | [DEBUG] get_mini_verse_urls(mv=b4e95643-1e04-4090-9ff3-00c2c5573ad7, user=1): found 1 urls
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_b4e95643-1e04-4090-9ff3-00c2c5573ad7/exists "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: GET http://chatapp-qdrant:6333/collections/miniverse_b4e95643-1e04-4090-9ff3-00c2c5573ad7 "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:httpx:HTTP Request: POST http://chatapp-qdrant:6333/collections/miniverse_b4e95643-1e04-4090-9ff3-00c2c5573ad7/points/scroll "HTTP/1.1 200 OK"
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:02:36] "GET /api/miniverses HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:02:50] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:03:03] "POST /api/conversations HTTP/1.1" 200 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:03:03] "POST /api/conversations/1771617757811/messages HTTP/1.1" 200 -
+chatapp-backend  | Error in agentic stream chat: cannot import name 'OLLAMA_DEFAULT_MODEL' from 'llm_config' (/app/llm_config.py)
+chatapp-backend  | Traceback (most recent call last):
+chatapp-backend  |   File "/app/app.py", line 1359, in chat_agentic_stream
+chatapp-backend  |     from adk_agent import DEFAULT_MODEL
+chatapp-backend  |   File "/app/adk_agent.py", line 24, in <module>
+chatapp-backend  |     from llm_config import get_default_model, OLLAMA_DEFAULT_MODEL
+chatapp-backend  | ImportError: cannot import name 'OLLAMA_DEFAULT_MODEL' from 'llm_config' (/app/llm_config.py)
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:03:06] "[35m[1mPOST /api/chat/agentic/stream HTTP/1.1[0m" 500 -
+chatapp-backend  | INFO:openai._base_client:Retrying request to /chat/completions in 0.415682 seconds
+chatapp-backend  | INFO:openai._base_client:Retrying request to /chat/completions in 0.889517 seconds
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:03:20] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | Error generating conversation title: Request timed out.
+chatapp-backend  | Traceback (most recent call last):
+chatapp-backend  |   File "/app/app.py", line 2114, in generate_conversation_title
+chatapp-backend  |     raise Exception(result.get('error', 'Ollama request failed'))
+chatapp-backend  | Exception: Request timed out.
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:03:21] "POST /api/conversations/generate-title HTTP/1.1" 200 -
+chatapp-backend  | INFO:werkzeug:172.20.0.7 - - [20/Feb/2026 20:03:21] "PUT /api/conversations/1771617757811 HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:03:50] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:04:20] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:04:50] "GET /api/health HTTP/1.1" 200 -
+chatapp-backend  | [Vision Model] Using env var: qwen3-vl:32b
+chatapp-backend  | INFO:werkzeug:127.0.0.1 - - [20/Feb/2026 20:05:20] "GET /api/health HTTP/1.1" 200 -

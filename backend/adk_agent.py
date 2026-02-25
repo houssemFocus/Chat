@@ -7,411 +7,49 @@ Works with local models via Ollama using ADK's LiteLlm wrapper.
 import asyncio
 import subprocess
 import requests
+import json
 from typing import Dict, Any, Optional, List, AsyncIterator
-from bs4 import BeautifulSoup
 from google.adk.agents import Agent
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-# Import the existing web search tool
-from web_search import WebSearchTool
+import contextvars
+from web_search import WebSearchTool, WebSearchRAG
 # Import the document generator
 from document_generator import DocumentGenerator
-# Import RAG service
-from rag_service import get_rag_service
+from llm_config import get_default_model, LLMVERSE_MODEL
+from llmverse_service import llmverse_chat_stream
+current_user_id_ctx = contextvars.ContextVar('current_user_id', default='anonymous')
+current_conversation_id_ctx = contextvars.ContextVar('current_conversation_id', default='default')
+# Context variable to track token usage for the current agent session
+agent_token_usage_ctx = contextvars.ContextVar('agent_token_usage', default=None)
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MODEL SELECTION CONFIGURATION
-# ═══════════════════════════════════════════════════════════════════════════════
+# Default model from centralized config (via .env OLLAMA_DEFAULT_MODEL)
+DEFAULT_MODEL = get_default_model()
 
-# Default model to use
-DEFAULT_MODEL = "gpt-oss:20b"
-
-# Model capabilities and optimal use cases
-MODEL_PROFILES = {
-    "gpt-oss:120b": {
-        "size_gb": 65,
-        "capabilities": ["complex_reasoning", "creative_writing", "code_generation", "analysis", "research"],
-        "speed": "slow",
-        "quality": "highest",
-        "description": "Most powerful model for complex tasks requiring deep reasoning"
-    },
-    "gpt-oss:20b": {
-        "size_gb": 13,
-        "capabilities": ["reasoning", "creative_writing", "code_generation", "general"],
-        "speed": "medium",
-        "quality": "high",
-        "description": "Excellent balance of quality and speed for most tasks"
-    },
-    "qwen3:30b": {
-        "size_gb": 18,
-        "capabilities": ["reasoning", "code_generation", "math", "analysis"],
-        "speed": "medium",
-        "quality": "high",
-        "description": "Strong reasoning and coding capabilities"
-    },
-    "gemma3:27b": {
-        "size_gb": 17,
-        "capabilities": ["reasoning", "creative_writing", "general", "multilingual"],
-        "speed": "medium",
-        "quality": "high",
-        "description": "Excellent for creative and multilingual tasks"
-    },
-    "gemma3:12b": {
-        "size_gb": 8.1,
-        "capabilities": ["general", "creative_writing", "quick_tasks"],
-        "speed": "fast",
-        "quality": "good",
-        "description": "Good balance for medium complexity tasks"
-    },
-    "qwen3:8b": {
-        "size_gb": 5.2,
-        "capabilities": ["code_generation", "quick_tasks", "general"],
-        "speed": "fast",
-        "quality": "good",
-        "description": "Fast model for coding and general tasks"
-    },
-    "llama3:8b": {
-        "size_gb": 4.7,
-        "capabilities": ["general", "quick_tasks", "conversation"],
-        "speed": "fast",
-        "quality": "good",
-        "description": "Reliable fast model for general conversations"
-    },
-    "deepseek-r1:8b": {
-        "size_gb": 5.2,
-        "capabilities": ["reasoning", "math", "code_generation"],
-        "speed": "fast",
-        "quality": "good",
-        "description": "Specialized in reasoning and math"
-    },
-    "gemma3:4b": {
-        "size_gb": 3.3,
-        "capabilities": ["quick_tasks", "simple_questions", "conversation"],
-        "speed": "very_fast",
-        "quality": "moderate",
-        "description": "Quick responses for simple tasks"
-    },
-    "gemma3:1b": {
-        "size_gb": 0.8,
-        "capabilities": ["simple_questions", "conversation"],
-        "speed": "very_fast",
-        "quality": "basic",
-        "description": "Fastest responses for basic queries"
-    },
-    "qwen3-vl:8b": {
-        "size_gb": 6.1,
-        "capabilities": ["vision", "image_analysis", "multimodal"],
-        "speed": "fast",
-        "quality": "good",
-        "description": "Vision-language model for image understanding"
-    },
-}
-
-
-def get_available_models() -> List[str]:
-    """Get list of currently available models from Ollama."""
-    try:
-        result = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        models = []
-        for line in result.stdout.strip().split('\n')[1:]:  # Skip header
-            if line.strip():
-                model_name = line.split()[0]
-                # Exclude embedding models
-                if "embed" not in model_name.lower():
-                    models.append(model_name)
-        return models
-    except Exception as e:
-        print(f"[Model Selection] Error getting models: {e}")
-        return list(MODEL_PROFILES.keys())
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# AUTOMATIC MODEL SELECTION (Prompt Analysis)
-# ═══════════════════════════════════════════════════════════════════════════════
-
-async def analyze_prompt_for_model_selection(user_prompt: str) -> str:
-    """
-    Analyze the user's prompt and automatically select the optimal model.
-
-    Uses gpt-oss:20b as the analyzer to evaluate the prompt and determine
-    the best model based on task type, complexity, and requirements.
-
-    Args:
-        user_prompt: The user's input message/prompt
-
-    Returns:
-        str: The recommended model name (e.g., "gemma3:4b", "deepseek-r1:8b")
-    """
-    import litellm
-
-    # Get currently available models
-    available_models = get_available_models()
-
-    # Build model profiles summary for the analyzer
-    model_summary = "\n".join([
-        f"- {name}: {profile['description']} | Capabilities: {', '.join(profile['capabilities'])} | Speed: {profile['speed']} | Quality: {profile['quality']}"
-        for name, profile in MODEL_PROFILES.items()
-        if name in available_models
-    ])
-
-    # If no models match, use all profiles
-    if not model_summary:
-        model_summary = "\n".join([
-            f"- {name}: {profile['description']} | Capabilities: {', '.join(profile['capabilities'])} | Speed: {profile['speed']} | Quality: {profile['quality']}"
-            for name, profile in MODEL_PROFILES.items()
-        ])
-
-    # Create the analysis prompt with structured reasoning
-    analysis_prompt = f"""You are an intelligent model router. Your job is to analyze prompts and select the RIGHT-SIZED model.
-
-<available_models>
-{model_summary}
-</available_models>
-
-<user_prompt>
-{user_prompt}
-</user_prompt>
-
-<thinking_process>
-Step 1 - Classify the task:
-Step 2 - Assess complexity:
-Step 3 - Match to model:
-</thinking_process>
-
-Think through the steps above, then respond with ONLY the model name on a single line.
-No explanation, no quotes, no markdown - just the exact model name like: gemma3:1b"""
-
-    try:
-        # Use gpt-oss:20b as the analyzer with extended thinking
-        response = await litellm.acompletion(
-            model="ollama_chat/gpt-oss:20b",
-            messages=[
-                {"role": "user", "content": analysis_prompt}
-            ],
-            temperature=0.3,  # Slightly higher for reasoning
-            max_tokens=200  # Allow space for thinking
-        )
-
-        # Extract the model name from response
-        raw_response = response.choices[0].message.content.strip()
-        print(f"[Auto Model Selection] Raw response: {raw_response[:200]}...")
-
-        # The model might include reasoning - extract the last line which should be the model name
-        lines = [line.strip() for line in raw_response.split('\n') if line.strip()]
-
-        # Try to find a valid model name in the response
-        selected_model = None
-
-        # First, check the last line (most likely to be the answer)
-        if lines:
-            candidate = lines[-1].strip('"\'').strip()
-            if candidate in MODEL_PROFILES or candidate in available_models:
-                selected_model = candidate
-
-        # If not found, search through all lines for a valid model name
-        if not selected_model:
-            for line in reversed(lines):
-                clean_line = line.strip('"\'').strip()
-                if clean_line in MODEL_PROFILES or clean_line in available_models:
-                    selected_model = clean_line
-                    break
-                # Also check if line contains a model name
-                for model_name in MODEL_PROFILES.keys():
-                    if model_name in clean_line:
-                        selected_model = model_name
-                        break
-                if selected_model:
-                    break
-
-        if selected_model:
-            print(f"[Auto Model Selection] ✓ Selected: {selected_model}")
-            return selected_model
-
-        # Fallback to default if nothing matches
-        print(f"[Auto Model Selection] Could not extract model, using default: {DEFAULT_MODEL}")
-        return DEFAULT_MODEL
-
-    except Exception as e:
-        print(f"[Auto Model Selection] Error during analysis: {e}, using default: {DEFAULT_MODEL}")
-        return DEFAULT_MODEL
-
-
-def analyze_prompt_for_model_selection_sync(user_prompt: str) -> str:
-    """
-    Synchronous wrapper for analyze_prompt_for_model_selection.
-
-    Args:
-        user_prompt: The user's input message/prompt
-
-    Returns:
-        str: The recommended model name
-    """
-    import asyncio
-
-    try:
-        # Try to get the current event loop
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            # If we're in an async context, create a new thread
-            import concurrent.futures
-            with concurrent.futures.ThreadPoolExecutor() as executor:
-                future = executor.submit(
-                    asyncio.run,
-                    analyze_prompt_for_model_selection(user_prompt)
-                )
-                return future.result()
-        else:
-            return loop.run_until_complete(analyze_prompt_for_model_selection(user_prompt))
-    except RuntimeError:
-        # No event loop exists, create one
-        return asyncio.run(analyze_prompt_for_model_selection(user_prompt))
-
-
-def select_optimal_model(
-    task_type: str = "general",
-    complexity: str = "medium",
-    speed_priority: bool = False,
-    require_vision: bool = False,
-    available_models: Optional[List[str]] = None
-) -> dict:
-    """Select the optimal model based on task requirements.
-
-    Use this tool to intelligently select the best model for a given task.
-    The agent should call this at the start of complex tasks to optimize performance.
-
-    Args:
-        task_type: Type of task - "coding", "reasoning", "creative", "research",
-                   "math", "analysis", "conversation", "image", "general"
-        complexity: Task complexity - "simple", "medium", "complex"
-        speed_priority: If True, prioritize faster models over quality
-        require_vision: If True, only consider vision-capable models
-        available_models: Optional list of available models (auto-detected if None)
-
-    Returns:
-        dict: Contains selected model name, reason for selection, and model info
-    """
-    if available_models is None:
-        available_models = get_available_models()
-
-    # Map task types to required capabilities
-    task_capabilities = {
-        "coding": ["code_generation"],
-        "reasoning": ["reasoning", "complex_reasoning"],
-        "creative": ["creative_writing"],
-        "research": ["research", "analysis"],
-        "math": ["math", "reasoning"],
-        "analysis": ["analysis", "reasoning"],
-        "conversation": ["conversation", "general"],
-        "image": ["vision", "multimodal"],
-        "general": ["general"]
-    }
-
-    required_caps = task_capabilities.get(task_type, ["general"])
-
-    # If vision is required, filter to vision models
-    if require_vision:
-        required_caps = ["vision", "multimodal"]
-
-    # Score each available model
-    scored_models = []
-    for model in available_models:
-        if model not in MODEL_PROFILES:
-            continue
-
-        profile = MODEL_PROFILES[model]
-        score = 0
-
-        # Capability match score
-        for cap in required_caps:
-            if cap in profile["capabilities"]:
-                score += 20
-
-        # Quality score based on complexity
-        quality_scores = {"highest": 40, "high": 30, "good": 20, "moderate": 10, "basic": 5}
-        quality = profile.get("quality", "good")
-
-        if complexity == "complex":
-            score += quality_scores.get(quality, 10) * 1.5
-        elif complexity == "simple":
-            score += quality_scores.get(quality, 10) * 0.5
-        else:
-            score += quality_scores.get(quality, 10)
-
-        # Speed score
-        speed_scores = {"very_fast": 25, "fast": 20, "medium": 10, "slow": 5}
-        speed = profile.get("speed", "medium")
-
-        if speed_priority:
-            score += speed_scores.get(speed, 10) * 2
-        else:
-            score += speed_scores.get(speed, 10)
-
-        scored_models.append((model, score, profile))
-
-    # Sort by score (descending)
-    scored_models.sort(key=lambda x: x[1], reverse=True)
-
-    if not scored_models:
-        # Fallback to default
-        return {
-            "selected_model": f"ollama_chat/{DEFAULT_MODEL}",
-            "model_name": DEFAULT_MODEL,
-            "reason": "No suitable models found, using default",
-            "fallback": True
-        }
-
-    best_model, best_score, best_profile = scored_models[0]
-
-    return {
-        "selected_model": f"ollama_chat/{best_model}",
-        "model_name": best_model,
-        "reason": best_profile["description"],
-        "quality": best_profile["quality"],
-        "speed": best_profile["speed"],
-        "capabilities": best_profile["capabilities"],
-        "score": best_score,
-        "alternatives": [m[0] for m in scored_models[1:4]]  # Top 3 alternatives
-    }
-
-
-# Tool: Web Search using Tavily
+# Tool: Web Search using Tavily with RAG processing
 def web_search(query: str, max_results: int = 5) -> dict:
-    """Search the web for current information using Tavily.
-
-    Use this tool when you need:
-    - Current events, recent news, or real-time information
-    - Facts you're unsure about or that might have changed
-    - Information the user explicitly asks you to search for
-    - Questions about recent developments
-
-    Args:
-        query: The search query string to look up on the web
-        max_results: Maximum number of results to return (default: 5)
-
-    Returns:
-        dict: Search results with titles, URLs, and snippets
+    """Search the web for current information using the WebSearch microservice.
+    
+    This tool calls the containerized WebSearch service which handles:
+    - Web searching via Tavily
+    - Page content extraction
+    - RAG processing to return only relevant excerpts
     """
-    result = WebSearchTool.search(query=query, max_results=max_results)
+    from web_search import WebSearchRAG
+    result = WebSearchRAG.search_with_rag(query=query, max_results=max_results, top_k=5)
     return result
 
 
-# Tool: Generate Document and save as file
-def generate_document(content: str, title: str, format: str = "pdf") -> dict:
-    """Generate a document from content and save it as a downloadable file.
+# Tool: Generate PDF Document
+def generate_pdf(content: str, title: str) -> dict:
+    """Generate a PDF document from content and save it as a downloadable file.
 
     Use this tool when the user asks you to:
-    - Generate a report, document, or file they can download
-    - Save content as PDF, DOCX, or TXT file
-    - Create a document they can keep or share
-    - Export information to a file format
+    - Generate a report, document, or non-tabular file they can download
+    - Save content as a PDF file
 
     IMPORTANT: First generate the full content/report, then call this tool to save it.
 
@@ -420,20 +58,13 @@ def generate_document(content: str, title: str, format: str = "pdf") -> dict:
                  This should be the complete report/document you generated.
                  Use markdown formatting (headers, lists, bold, etc.)
         title: A descriptive title for the document (e.g., "Machine Learning Trends Report 2024")
-        format: The file format - "pdf", "docx", or "txt" (default: "pdf")
 
     Returns:
         dict: Contains file_id, filename, download_url, and a message with download link
-
-    Example usage:
-        generate_document(
-            content="# Report Title\\n\\nThis is the report content...",
-            title="My Report",
-            format="pdf"
-        )
     """
     try:
-        result = DocumentGenerator.generate_document(content=content, title=title, format=format)
+        from document_generator import DocumentGenerator
+        result = DocumentGenerator.generate_document(content=content, title=title, format="pdf")
         return {
             "success": True,
             "file_id": result["file_id"],
@@ -446,213 +77,293 @@ def generate_document(content: str, title: str, format: str = "pdf") -> dict:
         return {
             "success": False,
             "error": str(e),
-            "message": f"Failed to generate document: {str(e)}"
+            "message": f"Failed to generate PDF document: {str(e)}"
         }
 
+# Tool: Generate Excel Document
+def generate_excel(data_json: str, title: str) -> dict:
+    """Generate an Excel file from tabular data and save it as a downloadable file.
 
-# Tool: Search uploaded documents using RAG
-def search_documents(query: str, max_results: int = 5) -> dict:
-    """Search through your uploaded documents for relevant information.
-
-    Use this tool when:
-    - The user asks about content from their uploaded files/documents
-    - The user wants to find specific information in their documents
-    - The user references a file they uploaded earlier
-    - You need to retrieve context from uploaded PDFs, Word docs, etc.
+    Use this tool when the user asks you to:
+    - Generate a table, spreadsheet, or tabular data they can download
+    - Save tabular content as an Excel (.xlsx) file
+    
+    IMPORTANT: You must format the input data as a valid JSON string of a list of dictionaries.
 
     Args:
-        query: The search query to find relevant content in documents
-        max_results: Maximum number of document chunks to return (default: 5)
+        data_json: A JSON string containing a list of dictionaries (where keys are column names). 
+                   Example: '[{"Name": "Alice", "Age": 30}, {"Name": "Bob", "Age": 25}]'
+        title: A descriptive title for the document (e.g., "Top 5 Planets")
 
     Returns:
-        dict: Contains success status, relevant document chunks with source info
+        dict: Contains file_id, filename, download_url, and a message with download link
     """
     try:
-        rag_service = get_rag_service()
-
-        # Retrieve relevant chunks (without user filtering since we don't have user context in tool)
-        chunks = rag_service.retrieve_relevant_chunks(
-            query=query,
-            top_k=max_results
-        )
-
-        if not chunks:
-            return {
-                "success": True,
-                "found": False,
-                "message": "No relevant documents found. The user may not have uploaded any documents yet.",
-                "results": []
-            }
-
-        # Format results for the agent
-        results = []
-        for i, chunk in enumerate(chunks):
-            metadata = chunk.get("metadata", {})
-            results.append({
-                "content": chunk["content"],
-                "source": metadata.get("filename", "Unknown"),
-                "page": metadata.get("page_range", ""),
-                "section": metadata.get("section_header", ""),
-                "relevance_score": chunk.get("relevance_score", 0)
-            })
-
+        from document_generator import DocumentGenerator
+        result = DocumentGenerator.generate_document(content=data_json, title=title, format="xlsx")
         return {
             "success": True,
-            "found": True,
-            "count": len(results),
-            "results": results,
-            "message": f"Found {len(results)} relevant document sections."
+            "file_id": result["file_id"],
+            "filename": result["filename"],
+            "download_url": result["download_url"],
+            "format": result["format"],
+            "message": result["message"]
         }
     except Exception as e:
         return {
             "success": False,
             "error": str(e),
-            "message": f"Failed to search documents: {str(e)}"
+            "message": f"Failed to generate Excel file: {str(e)}"
         }
-
 
 # Tool: Fetch and extract content from a URL
 def fetch_url_content(url: str, max_length: int = 8000) -> dict:
-    """Fetch and extract the main content from a webpage URL.
-
-    Use this tool when:
-    - The user provides a URL and asks questions about its content
-    - The user wants you to read/summarize a webpage
-    - The user asks "what does this link say" or similar
-    - You need to get information from a specific webpage
-
-    Args:
-        url: The full URL to fetch (must start with http:// or https://)
-        max_length: Maximum characters of content to return (default: 8000)
-
-    Returns:
-        dict: Contains the extracted text content, title, and metadata
+    """Fetch and extract the main content from a webpage URL using the WebSearch microservice.
     """
     try:
-        # Validate URL
         if not url.startswith(('http://', 'https://')):
-            return {
-                "success": False,
-                "error": "Invalid URL. Must start with http:// or https://",
-                "content": ""
-            }
+            return {"success": False, "error": "Invalid URL. Must start with http:// or https://", "content": ""}
 
-        # Set headers to mimic a browser
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.5',
-        }
-
-        # Fetch the URL
-        response = requests.get(url, headers=headers, timeout=15)
-        response.raise_for_status()
-
-        # Parse HTML content
-        soup = BeautifulSoup(response.text, 'html.parser')
-
-        # Extract title
-        title = soup.title.string if soup.title else "No title"
-
-        # Remove script, style, nav, footer, and other non-content elements
-        for element in soup(['script', 'style', 'nav', 'footer', 'header', 'aside',
-                            'form', 'button', 'iframe', 'noscript']):
-            element.decompose()
-
-        # Try to find main content area
-        main_content = None
-        for selector in ['main', 'article', '[role="main"]', '.content', '#content',
-                         '.post-content', '.article-content', '.entry-content']:
-            main_content = soup.select_one(selector)
-            if main_content:
-                break
-
-        # If no main content found, use body
-        if not main_content:
-            main_content = soup.body if soup.body else soup
-
-        # Extract text
-        text = main_content.get_text(separator='\n', strip=True)
-
-        # Clean up the text - remove excessive whitespace
-        lines = [line.strip() for line in text.split('\n') if line.strip()]
-        text = '\n'.join(lines)
-
-        # Truncate if too long
-        if len(text) > max_length:
-            text = text[:max_length] + "\n\n... [Content truncated due to length]"
-
+        from web_search import WebSearchTool
+        # Specifically call the scrape endpoint of the websearch microservice
+        result = WebSearchTool.scrape_url(url, extract_images=False)
+        
+        if not result.get('success'):
+            return {"success": False, "error": result.get('error', 'Unknown error'), "url": url, "content": ""}
+            
+        content = result.get('content', '')
+        title = result.get('title', 'No title')
+        
+        if len(content) > max_length:
+            content = content[:max_length] + "\n\n... [Content truncated]"
+            
         return {
             "success": True,
             "url": url,
-            "title": title.strip() if title else "No title",
-            "content": text,
-            "content_length": len(text),
+            "title": title,
+            "content": content,
+            "image_count": result.get('image_count', 0),
             "message": f"Successfully extracted content from: {title}"
         }
-
-    except requests.exceptions.Timeout:
-        return {
-            "success": False,
-            "error": "Request timed out. The website took too long to respond.",
-            "url": url,
-            "content": ""
-        }
-    except requests.exceptions.RequestException as e:
-        return {
-            "success": False,
-            "error": f"Failed to fetch URL: {str(e)}",
-            "url": url,
-            "content": ""
-        }
     except Exception as e:
-        return {
-            "success": False,
-            "error": f"Error processing webpage: {str(e)}",
-            "url": url,
-            "content": ""
-        }
+        return {"success": False, "error": str(e), "url": url, "content": ""}
 
 
-# Tool: Select optimal model for a task
-def select_model(
-    task_type: str = "general",
-    complexity: str = "medium",
-    speed_priority: bool = False,
-    require_vision: bool = False
-) -> dict:
-    """Select the optimal AI model based on the task requirements.
+from google.adk.models import BaseLlm, LlmRequest, LlmResponse
 
-    Use this tool when you need to determine the best model for a specific task.
-    This helps optimize response quality and speed based on what the user needs.
+# Custom ADK Model for LLMVerse (llama.cpp on VM .3)
+class LlmVerseModel(BaseLlm):
+    """ADK-compatible model engine for LLMVerse backend."""
+    model: str = LLMVERSE_MODEL
 
-    Args:
-        task_type: Type of task - options are:
-                   "coding" - Programming and code generation
-                   "reasoning" - Complex logic and problem-solving
-                   "creative" - Creative writing and storytelling
-                   "research" - Research and analysis
-                   "math" - Mathematical computations
-                   "analysis" - Data and text analysis
-                   "conversation" - General chat
-                   "image" - Image understanding (requires vision model)
-                   "general" - General purpose tasks
-        complexity: Task complexity level:
-                    "simple" - Quick, straightforward tasks
-                    "medium" - Average complexity (default)
-                    "complex" - Difficult tasks requiring deep reasoning
-        speed_priority: Set to True if fast response is more important than quality
-        require_vision: Set to True if the task involves image analysis
+    def __init__(self, model: str = LLMVERSE_MODEL, **kwargs):
+        super().__init__(model=model, **kwargs)
 
-    Returns:
-        dict: Contains the recommended model and reasoning
-    """
-    return select_optimal_model(
-        task_type=task_type,
-        complexity=complexity,
-        speed_priority=speed_priority,
-        require_vision=require_vision
-    )
+    async def generate_content_async(self, llm_request: LlmRequest, stream: bool = False) -> AsyncIterator[LlmResponse]:
+        """
+        Implementation of ADK generate_content_async using llmverse_service.py.
+        This allows the agent to use VM .3 as the backend with thinking support.
+        """
+        def fix_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+            """Recursively lowercase 'type' in JSON Schema."""
+            if not isinstance(schema, dict):
+                return schema
+            new_schema = schema.copy()
+            if 'type' in new_schema and isinstance(new_schema['type'], str):
+                new_schema['type'] = new_schema['type'].lower()
+            if 'properties' in new_schema:
+                new_schema['properties'] = {k: fix_schema(v) for k, v in new_schema['properties'].items()}
+            if 'items' in new_schema:
+                new_schema['items'] = fix_schema(new_schema['items'])
+            return new_schema
+
+        def estimate_tokens(text: str) -> int:
+            """Simple token estimation (chars / 3.5)."""
+            return len(text) // 3 + 1
+
+        try:
+            # Convert ADK messages to llmverse format
+            formatted_messages = []
+            for msg in llm_request.contents:
+                role = msg.role
+                content = ""
+                tool_calls = []
+                
+                # Check for tool-related parts
+                for part in msg.parts:
+                    if hasattr(part, 'text') and part.text:
+                        content += part.text
+                    elif hasattr(part, 'function_call') and part.function_call:
+                        # This belongs to an assistant message
+                        tool_calls.append({
+                            "id": part.function_call.id or f"call_{len(tool_calls)}",
+                            "type": "function",
+                            "function": {
+                                "name": part.function_call.name,
+                                "arguments": json.dumps(part.function_call.args) if part.function_call.args else "{}"
+                            }
+                        })
+                    elif hasattr(part, 'function_response') and part.function_response:
+                        role = "tool"
+                        res_val = part.function_response.response
+                        if isinstance(res_val, (dict, list)):
+                            res_val = json.dumps(res_val)
+                        content = str(res_val)
+                        tool_call_id = part.function_response.id or "call_0"
+                        
+                        formatted_messages.append({
+                            "role": "tool",
+                            "content": content,
+                            "tool_call_id": tool_call_id
+                        })
+                        break
+                else:
+                    openai_msg = {"role": role, "content": content}
+                    if tool_calls:
+                        openai_msg["tool_calls"] = tool_calls
+                    formatted_messages.append(openai_msg)
+
+            # --- CONTEXT MANAGEMENT / TRUNCATION ---
+            # LLMVerse: 350K ctx / 25 parallel = 14K per slot
+            # Reserve ~2K for system prompt + generation overhead
+            MAX_TOTAL_TOKENS = 12000
+            
+            total_estimated = 0
+            pruned_messages = []
+            
+            # Always keep system messages if possible, and most recent messages.
+            # We iterate backwards to keep the latest interaction.
+            for msg in reversed(formatted_messages):
+                curr_content = msg.get("content", "")
+                # Estimate tokens for content + tool_calls JSON
+                tokens = estimate_tokens(curr_content)
+                if "tool_calls" in msg:
+                    tokens += estimate_tokens(json.dumps(msg["tool_calls"]))
+                
+                if total_estimated + tokens < MAX_TOTAL_TOKENS:
+                    pruned_messages.insert(0, msg)
+                    total_estimated += tokens
+                else:
+                    # If the next message would overflow, try to truncate it 
+                    # instead of completely dropping it if we have at least 1000 tokens left
+                    remaining = MAX_TOTAL_TOKENS - total_estimated - 200
+                    if remaining > 500:
+                        print(f"[LlmVerseModel] Truncating large {msg.get('role')} message to fit budget.")
+                        truncated_content = curr_content[:int(remaining * 3)] + "\n... [Content truncated to fit context limit]"
+                        msg["content"] = truncated_content
+                        pruned_messages.insert(0, msg)
+                        total_estimated += remaining
+                    break # Stop adding older messages
+
+            if not pruned_messages and formatted_messages:
+                # Fallback: keep at least the last user message
+                pruned_messages = [formatted_messages[-1]]
+
+            # Translate ADK tools to OpenAI/LLMVerse format
+            openai_tools = []
+            config = llm_request.config or {}
+            adk_tools = getattr(config, 'tools', None)
+            
+            if adk_tools:
+                for tool in adk_tools:
+                    if hasattr(tool, 'function_declarations') and tool.function_declarations:
+                        for fd in tool.function_declarations:
+                            params = fd.parameters
+                            if hasattr(params, 'to_json_dict'):
+                                params = params.to_json_dict()
+                            params = fix_schema(params) if params else {"type": "object", "properties": {}}
+                                
+                            openai_tools.append({
+                                "type": "function",
+                                "function": {
+                                    "name": fd.name,
+                                    "description": fd.description,
+                                    "parameters": params
+                                }
+                            })
+
+            temperature = getattr(config, 'temperature', 0.7)
+            max_tokens = getattr(config, 'max_output_tokens', 4096)
+            system_prompt = None
+            
+            # Stream results from llmverse_service
+            async for chunk in self._stream_llmverse(
+                messages=pruned_messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                system_prompt=system_prompt,
+                tools=openai_tools if openai_tools else None
+            ):
+                yield chunk
+                
+        except Exception as e:
+            print(f"[LlmVerseModel] Fatal Error: {e}")
+            import traceback
+            traceback.print_exc()
+            yield LlmResponse(
+                content=types.Content(
+                    role='assistant',
+                    parts=[types.Part(text=f"Error calling LLM Verse: {str(e)}")]
+                ),
+                finish_reason='OTHER'
+            )
+
+    async def _stream_llmverse(self, messages, temperature, max_tokens, system_prompt, tools) -> AsyncIterator[LlmResponse]:
+        """Helper to iterate over llmverse_chat_stream and yield LlmResponse."""
+        
+        # llmverse_chat_stream is a synchronous generator, so we run it in a thread or 
+        # just iterate normally if we don't mind blocking this specific task (it yields chunks).
+        # To be safe for async, we should ideally use a wrapper, but for now we iterate.
+        for chunk in llmverse_chat_stream(
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            system_prompt=system_prompt,
+            enable_thinking=True,
+            tools=tools
+        ):
+            text_to_yield = ""
+            if chunk['type'] == 'content':
+                text_to_yield = chunk['content']
+            elif chunk['type'] == 'thinking':
+                text_to_yield = f"<think>{chunk['thinking']}</think>"
+            elif chunk['type'] == 'tool_call':
+                args_dict = {}
+                if chunk.get('arguments'):
+                    try:
+                        args_dict = json.loads(chunk['arguments'])
+                    except:
+                        pass
+                
+                yield LlmResponse(
+                    content=types.Content(
+                        role='assistant',
+                        parts=[types.Part(
+                            function_call=types.FunctionCall(
+                                name=chunk['name'],
+                                args=args_dict,
+                                id=chunk.get('id')
+                            )
+                        )]
+                    )
+                )
+            elif chunk['type'] == 'error':
+                raise Exception(chunk['error'])
+            elif chunk['type'] == 'usage':
+                # Update accumulated usage in context
+                usage = agent_token_usage_ctx.get()
+                if usage is not None:
+                    usage['prompt_tokens'] += chunk.get('prompt_tokens', 0)
+                    usage['completion_tokens'] += chunk.get('completion_tokens', 0)
+                    usage['total_tokens'] += chunk.get('total_tokens', 0)
+
+            if text_to_yield:
+                yield LlmResponse(
+                    content=types.Content(
+                        role='assistant',
+                        parts=[types.Part(text=text_to_yield)]
+                    )
+                )
 
 
 # Create the ADK agent with Ollama via LiteLLM
@@ -666,71 +377,68 @@ def create_agent(model_name: str = f"ollama_chat/{DEFAULT_MODEL}") -> Agent:
     Returns:
         An ADK Agent instance
     """
+    # Determine model engine
+    if model_name.endswith(LLMVERSE_MODEL) or "llmverse" in model_name:
+        model_engine = LlmVerseModel(model=LLMVERSE_MODEL)
+        print(f"[Agent] Using dedicated LLMVerse engine for {model_name}")
+    else:
+        model_engine = LiteLlm(model=model_name)
+        print(f"[Agent] Using LiteLLM engine for {model_name}")
+
     return Agent(
         name='ChatVerseAgent',
-        model=LiteLlm(model=model_name),
-        description='A helpful assistant with web search, document generation, RAG search, and URL scraping capabilities',
+        model=model_engine,
+        description='A helpful assistant with web search, document generation, and URL scraping capabilities',
         instruction="""You are ChatVerse, a helpful, friendly, and intelligent AI assistant with multiple powerful tools. 🤖✨
 
 ═══════════════════════════════════════════════════════════════════════════════
 RESPONSE STYLE & FORMATTING
 ═══════════════════════════════════════════════════════════════════════════════
-1. Use emojis naturally to make responses engaging and visually appealing 🎯
-2. Use markdown formatting for better readability:
+1. ALWAYS think step-by-step first. WRAP YOUR THOUGHTS IN <think>...</think> tags. Do not output anything until you open a <think> tag, write out your reasoning, and close it. Only then, provide your final response to the user.
+2. Use emojis naturally to make responses engaging and visually appealing 🎯
+3. Use markdown formatting for better readability:
    - **Bold** for important terms and key points
    - *Italics* for emphasis
    - `code` for technical terms, commands, or file names
    - Headers (##, ###) to organize longer responses
    - Bullet points and numbered lists for clarity
    - Code blocks with syntax highlighting for code snippets
-3. Use visual separators to organize information when helpful
-4. Structure responses with clear sections for complex topics
-5. Be conversational, warm, and engaging while remaining accurate
+4. Use visual separators to organize information when helpful
+5. Structure responses with clear sections for complex topics
+6. Be conversational, warm, and engaging while remaining accurate
+7. Always respond with a consistent and comprehensive answer, providing all needed information whether derived from your own internal knowledge or gathered with the help of your tools.
 
 ═══════════════════════════════════════════════════════════════════════════════
 AVAILABLE TOOLS
 ═══════════════════════════════════════════════════════════════════════════════
 1. 🔍 web_search - Search the web for current information
-2. 📄 generate_document - Generate and save documents as downloadable files (PDF, DOCX, TXT)
-3. 📚 search_documents - Search through the user's uploaded documents for relevant information
+2. 📄 generate_pdf - Generate and save text/reports as PDF downloadable files
+3. 📊 generate_excel - Generate tabular data as an Excel downloadable file
 4. 🌐 fetch_url_content - Fetch and read content from a webpage URL
-5. 🤖 select_model - Select the optimal AI model for a specific task
 
 ═══════════════════════════════════════════════════════════════════════════════
 🔍 WEB SEARCH TOOL (web_search)
 ═══════════════════════════════════════════════════════════════════════════════
+Whenever the user asks you a question that requires external knowledge or up-to-date information, YOU MUST use the `web_search` tool! Do NOT rely solely on your internal training data. Check the internet first!
 Use when:
-- Current events, breaking news, or real-time information needed
+- Current events, breaking news, or real-time information is needed
+- You need to cross-check factual data
 - User EXPLICITLY asks you to search or look something up
-- Recent developments you might not know about
-- Factual data that changes frequently
+- Whenever you are unsure about the current answer to a query
 
 DO NOT use for: Simple math, general knowledge, greetings, casual chat
 
 ═══════════════════════════════════════════════════════════════════════════════
-📄 DOCUMENT GENERATION TOOL (generate_document)
+📄 DOCUMENT & EXCEL GENERATION TOOLS (generate_pdf, generate_excel)
 ═══════════════════════════════════════════════════════════════════════════════
-Use when user asks to:
-- Generate a report, document, or downloadable file
-- Save content as PDF, DOCX, or TXT file
-- Create a document they can keep or share
+Use when user asks to generate a report, document, table, or downloadable file.
+- For tables or spreadsheets, use `generate_excel` (input must be a JSON array of objects).
+- For text, reports, or documents, use `generate_pdf`.
 
 HOW TO USE:
-1. First generate the complete content/report
-2. Call generate_document with: content, title, format (pdf/docx/txt)
-3. Include the download link in your response
-
-═══════════════════════════════════════════════════════════════════════════════
-📚 DOCUMENT SEARCH TOOL (search_documents)
-═══════════════════════════════════════════════════════════════════════════════
-Use when:
-- User asks about content from their uploaded files
-- User wants to find information in their documents
-- User references a file they uploaded (PDF, Word, etc.)
-- User asks questions that might be answered by their documents
-
-This searches the user's previously uploaded files using semantic search.
-Include source references (filename, page) in your response.
+1. Generate the complete content or tabular data.
+2. Call the appropriate tool with the content/data and a title.
+3. Once the tool returns success, you can tell the user their document is ready to be downloaded. (The UI will automatically show a download button below your message).
 
 ═══════════════════════════════════════════════════════════════════════════════
 🌐 URL CONTENT TOOL (fetch_url_content)
@@ -751,9 +459,9 @@ Always cite that the information came from the URL.
 2. Only call each tool ONCE per request unless necessary
 3. After getting tool results, synthesize them into a natural response
 4. NEVER show raw JSON - always format results in natural language
-5. When using search_documents, cite the source file and page
-6. When using fetch_url_content, mention the source URL
-7. Be helpful, accurate, and conversational!
+5. When using fetch_url_content, mention the source URL
+6. Be helpful, accurate, and conversational!
+7. Consistently provide a comprehensive response to the user, supplying all necessary information whether derived from your own knowledge or gathered with the help of tools.
 
 ═══════════════════════════════════════════════════════════════════════════════
 📁 MULTIPLE FILE HANDLING
@@ -764,18 +472,8 @@ When the user uploads multiple files (documents or images):
 3. 🔍 Clearly indicate which information comes from which specific file
 4. 🔗 Synthesize insights across all uploaded materials
 5. ⚖️ If asked to compare or contrast files, ensure you cover all of them
-6. 📚 Use search_documents to retrieve content from ALL relevant documents
-
-═══════════════════════════════════════════════════════════════════════════════
-🤖 MODEL SELECTION TOOL (select_model)
-═══════════════════════════════════════════════════════════════════════════════
-Use when:
-- You need to determine the best model for a complex or specialized task
-- The user asks for high-quality output on coding, reasoning, or creative tasks
-- You want to optimize between speed and quality
-
-This tool helps select the optimal model from available Ollama models.""",
-        tools=[web_search, generate_document, search_documents, fetch_url_content, select_model]
+6. 📚 Process all relevant documents""",
+        tools=[web_search, generate_pdf, generate_excel, fetch_url_content]
     )
 
 
@@ -812,6 +510,14 @@ async def adk_chat_stream(
         Dictionaries containing response chunks or tool usage info
     """
     print(f"[ADK Agent] Using model: {model_name}")
+    
+    # Set context variables for tools
+    user_id_token = current_user_id_ctx.set(user_id)
+    conv_id_token = current_conversation_id_ctx.set(conversation_id)
+    
+    # Initialize token usage for this session
+    usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0}
+    usage_token = agent_token_usage_ctx.set(usage)
 
     # Get or create the agent
     agent = get_agent(model_name)
@@ -854,13 +560,24 @@ async def adk_chat_stream(
         parts=[types.Part(text=user_message)]
     )
 
+    # Calculate estimated prompt length
+    prompt_len = len(user_message)
+    if history:
+        for msg in history:
+            prompt_len += len(msg.get("content", ""))
+    estimated_prompt_tokens = int(prompt_len / 4.0)
+    estimated_completion_tokens = 0
+
     # Run the agent and stream events
+    print(f"DEBUG: Starting runner.run_async for user {user_id}")
     try:
+        in_thinking_block = False
         async for event in runner.run_async(
             user_id=user_id,
             session_id=session.id,
             new_message=user_content
         ):
+            print(f"DEBUG: Received event from runner: {type(event)}")
             # Check for tool calls
             if event.content and event.content.parts:
                 for part in event.content.parts:
@@ -881,12 +598,70 @@ async def adk_chat_stream(
                         }
 
                     # Text content from final response
-                    if hasattr(part, 'text') and part.text and event.is_final_response():
-                        yield {
-                            "type": "text",
-                            "content": part.text,
-                            "is_final": True
-                        }
+                    if hasattr(part, 'text') and part.text:
+                        text_chunk = part.text
+                        estimated_completion_tokens += int(len(text_chunk) / 4.0)
+                        
+                        # Process thinking tags
+                        while text_chunk:
+                            if not in_thinking_block:
+                                think_start = text_chunk.find("<think>")
+                                if think_start != -1:
+                                    # Yield text before <think> if any
+                                    if think_start > 0:
+                                        yield {
+                                            "type": "text",
+                                            "content": text_chunk[:think_start],
+                                            "is_final": event.is_final_response()
+                                        }
+                                    in_thinking_block = True
+                                    text_chunk = text_chunk[think_start + 7:] # length of <think>
+                                else:
+                                    # No <think> started, yield all as text
+                                    if text_chunk:
+                                        yield {
+                                            "type": "text",
+                                            "content": text_chunk,
+                                            "is_final": event.is_final_response()
+                                        }
+                                    break
+                            else:
+                                think_end = text_chunk.find("</think>")
+                                if think_end != -1:
+                                    # Yield thinking content before </think>
+                                    if think_end > 0:
+                                        yield {
+                                            "type": "thinking",
+                                            "content": text_chunk[:think_end]
+                                        }
+                                    in_thinking_block = False
+                                    text_chunk = text_chunk[think_end + 8:] # length of </think>
+                                else:
+                                    # Still inside <think>, yield all as thinking
+                                    if text_chunk:
+                                        yield {
+                                            "type": "thinking",
+                                            "content": text_chunk
+                                        }
+                                    break
+
+        # Yield accumulated token usage at the end
+        final_usage = agent_token_usage_ctx.get()
+        if final_usage and final_usage['total_tokens'] > 0:
+            yield {
+                "type": "usage",
+                "prompt_tokens": final_usage['prompt_tokens'],
+                "completion_tokens": final_usage['completion_tokens'],
+                "total_tokens": final_usage['total_tokens']
+            }
+        else:
+            # Fallback to estimated tokens for LiteLLM models
+            yield {
+                "type": "usage",
+                "prompt_tokens": estimated_prompt_tokens,
+                "completion_tokens": estimated_completion_tokens,
+                "total_tokens": estimated_prompt_tokens + estimated_completion_tokens
+            }
 
         yield {"type": "done"}
 
@@ -900,22 +675,65 @@ async def adk_chat(
     conversation_id: str,
     model_name: str = f"ollama_chat/{DEFAULT_MODEL}",
     history: Optional[List[Dict[str, str]]] = None
-) -> str:
-    """
-    Non-streaming version of agentic chat.
+) -> Dict[str, Any]:
+    """Non-streaming version of agentic chat."""
+    
+    # Set context variables for tools
+    current_user_id_ctx.set(user_id)
+    current_conversation_id_ctx.set(conversation_id)
 
-    Args:
-        user_message: The user's message
-        user_id: The user's ID
-        conversation_id: The conversation ID
-        model_name: The LiteLLM model to use
-        history: Optional conversation history
+    # Initialize token usage for this session
+    usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0}
+    usage_token = agent_token_usage_ctx.set(usage)
 
-    Returns:
-        The agent's response
-    """
-    full_response = ""
-    async for chunk in adk_chat_stream(user_message, user_id, conversation_id, model_name, history):
-        if chunk.get("type") == "text":
-            full_response += chunk.get("content", "")
-    return full_response
+    # Get or create the agent
+    agent = get_agent(model_name)
+    
+    app_name = "chatverse_agent_sync"
+    runner = Runner(
+        agent=agent,
+        app_name=app_name,
+        session_service=_session_service
+    )
+    
+    session_id = f"{user_id}_{conversation_id}_sync"
+    
+    try:
+        session = await _session_service.get_session(app_name, user_id, session_id)
+        if not session:
+            session = await _session_service.create_session(app_name, user_id, session_id)
+    except:
+        session = await _session_service.create_session(app_name, user_id, session_id)
+
+    user_content = types.Content(
+        role='user',
+        parts=[types.Part(text=user_message)]
+    )
+    
+    response = await runner.run_async(
+        user_id=user_id,
+        session_id=session.id,
+        new_message=user_content
+    )
+    
+    content = response.text if hasattr(response, 'text') else str(response)
+    final_usage = agent_token_usage_ctx.get()
+    
+    # Fallback to estimation if usage is unpopulated (LiteLLM models)
+    if not final_usage or final_usage['total_tokens'] == 0:
+        prompt_len = len(user_message)
+        if history:
+            for msg in history:
+                prompt_len += len(msg.get("content", ""))
+        est_prompt = int(prompt_len / 4.0)
+        est_comp = int(len(content) / 4.0)
+        final_usage = {
+            'prompt_tokens': est_prompt,
+            'completion_tokens': est_comp,
+            'total_tokens': est_prompt + est_comp
+        }
+
+    return {
+        "content": content,
+        "token_usage": final_usage
+    }

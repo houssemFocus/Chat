@@ -2,9 +2,10 @@
 """
 Quick script to generate a registration token.
 Run this to get a token you can share with users.
+Uses PostgreSQL database.
 """
 
-from database import UserDatabase, TokenDatabase
+from database_pg import UserDatabase, TokenDatabase
 
 def main():
     # Ensure admin exists

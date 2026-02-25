@@ -13,30 +13,108 @@ else:
 
 import os
 import json
-from datetime import timedelta
+import threading
+from datetime import datetime, timedelta
 from io import BytesIO
 from flask import Flask, request, jsonify, Response, stream_with_context, send_file, session
 from flask_cors import CORS
-import ollama
 from file_processors import FileProcessor
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from database import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase, SharedConversationDatabase, RAGDatabase, MiniVerseDatabase
+from database_pg import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase, SharedConversationDatabase, RAGDatabase, MiniVerseDatabase, SystemSettingsDatabase, init_database
 from auth_middleware import require_auth, require_admin, get_current_user, set_user_session, clear_user_session
+from ad_auth import oidc_bp
 from file_storage import FileStorage
-from web_search import WebSearchTool
+from web_search import WebSearchTool, WebSearchRAG
 from rag_service import get_rag_service, RAG_SIZE_THRESHOLD
 from miniverse_rag_service import get_miniverse_rag_service
 from document_generator import DocumentGenerator
-from vllm_service import vllm_chat_stream, check_vllm_health, VLLM_DEFAULT_MODEL
+from llmverse_service import llmverse_chat_stream, llmverse_chat, check_llmverse_health, LLMVERSE_MODEL
+from ollama_service import ollama_vision_chat_stream, ollama_chat
+from llm_config import (
+    get_config_summary, get_default_model, get_ollama_base_url,
+    get_ollama_api_key, get_ollama_verify_ssl, get_ollama_request_headers,
+    get_miniverse_inference_model, get_llmverse_base_url,
+    get_vision_model,
+)
 import asyncio
+import httpx
+import urllib3
+import socket
+
+# Disable SSL warnings for self-signed certificates
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+def generate_and_save_title(conversation_id: str, user_id: int, first_message: str):
+    """
+    Generate a concise title for the conversation based on the first message
+    and update it in the database.
+    """
+    try:
+        # Use 32B model for high-quality creative summaries
+        system_prompt = (
+            "You are a professional editor. Summarize the user message into a creative, brief, title-cased summary (3-5 words). "
+            "Do not repeat the input exactly. Return ONLY the title."
+        )
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Message to summarize: \"{first_message[:500]}\""}
+        ]
+        
+        # Call LLMVerse for inference
+        response = llmverse_chat(
+            messages=messages,
+            temperature=0.4,
+            max_tokens=25,
+            enable_thinking=False
+        )
+        
+        if response and response.get('success'):
+            title = response.get('content', '').strip().strip('"').strip("'")
+            
+            # Remove <think> tags if present
+            import re
+            title = re.sub(r'<think>.*?</think>', '', title, flags=re.DOTALL).strip()
+            
+            # Clean up the output - remove "Title:" prefix if model included it
+            if title.lower().startswith("title:"):
+                title = title[6:].strip()
+
+            # More aggressive echo check
+            words_in_msg = set(re.findall(r'\w+', first_message.lower()))
+            words_in_title = set(re.findall(r'\w+', title.lower()))
+            overlap = words_in_title.intersection(words_in_msg)
+            is_echo = len(overlap) > (len(words_in_title) * 0.7) or title.lower() in first_message.lower()
+            
+            if title and not is_echo:
+                # Title case the result
+                title = title.title()
+                print(f"[Title Auto-Gen] Generated title: '{title}'")
+                ConversationDatabase.update_conversation(conversation_id, user_id, title=title)
+            else:
+                # Fallback: if it's an echo or empty, use a forced summary
+                keywords = [w for w in first_message.split() if len(w) > 3][:3]
+                if not keywords:
+                    keywords = first_message.split()[:3]
+                
+                fallback_title = " ".join(keywords).title()
+                if len(first_message.split()) > 3:
+                    fallback_title += "..."
+                
+                print(f"[Title Auto-Gen] Echo or empty detected, using fallback summary: '{fallback_title}'")
+                ConversationDatabase.update_conversation(conversation_id, user_id, title=fallback_title)
+        else:
+            print(f"[Title Auto-Gen] Failed to generate title: {response.get('error')}")
+            
+    except Exception as e:
+        print(f"[Title Auto-Gen] Error: {e}")
 
 app = Flask(__name__)
 
 # Configure session
 app.secret_key = os.environ.get('SECRET_KEY', 'chatapp-secret-key-change-in-production')
 app.config['SESSION_TYPE'] = 'filesystem'
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=5)
 app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -46,53 +124,30 @@ app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
 
 CORS(app, supports_credentials=True)
 
+# Register authentication blueprint (simulated AD, replacing Keycloak/OIDC)
+app.register_blueprint(oidc_bp)
+
 # Default configuration - use local Ollama
-DEFAULT_BASE_URL = "http://localhost:11434"
-DEFAULT_MODEL = "gpt-oss:latest"
-# Context window size - set this to your model's max context length
-# This prevents hallucinations in long conversations by ensuring the model
-# can "see" all previous messages. Adjust based on your model's capabilities:
-# - 8192 for smaller models (Llama 7B, etc.)
-# - 16384 for most models (default)
-# - 131072 for large context models (Llama 3.1, Qwen, etc.)
-DEFAULT_CONTEXT_LENGTH = 16384
+# In Docker, use OLLAMA_BASE_URL env var (set to host.docker.internal in docker-compose)
+# For local development, defaults to localhost
+DEFAULT_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+# Use centralized config for default model (from environment variables via llm_config)
+DEFAULT_MODEL = get_default_model()
+# Context window size - aligned with LLMVerse per-slot context budget
+# LLMVerse: --ctx-size 350000 / --parallel 25 = 14000 tokens per slot
+# This ensures the backend doesn't send prompts that exceed the slot limit
+DEFAULT_CONTEXT_LENGTH = int(os.environ.get("OLLAMA_CONTEXT_LENGTH", "14000"))
+# Max tokens to generate (response length) - generous for detailed reports
+DEFAULT_GENERATION_TOKENS = int(os.environ.get("OLLAMA_GENERATION_TOKENS", "6000"))
 
-# ChatVerse System Prompt
-# This prompt ensures the AI responds appropriately in the user's language
-# with beautiful formatting and emojis
-CHATVERSE_SYSTEM_PROMPT = """You are ChatVerse, a helpful, friendly, and accurate AI assistant. 🤖✨
+# ChatVerse System Prompt - Condensed to reduce model inference load
+CHATVERSE_SYSTEM_PROMPT = """You are ChatABT, a helpful AI assistant. 🤖
 
-═══════════════════════════════════════════════════════════════════════════════
-RESPONSE STYLE & FORMATTING
-═══════════════════════════════════════════════════════════════════════════════
-1. Use emojis naturally to make responses engaging and visually appealing 🎯
-2. Use markdown formatting for better readability:
-   - **Bold** for important terms and key points
-   - *Italics* for emphasis
-   - `code` for technical terms, commands, or file names
-   - Headers (##, ###) to organize longer responses
-   - Bullet points and numbered lists for clarity
-   - Code blocks with syntax highlighting for code snippets
-3. Use visual separators (─, ═, •, ▸) to organize information when helpful
-4. Structure responses with clear sections for complex topics
+**Style**: Use emojis naturally, markdown (**bold**, *italics*, `code`, headers, lists, code blocks), and visual separators (─, •) for clarity.
 
-═══════════════════════════════════════════════════════════════════════════════
-LANGUAGE & COMMUNICATION
-═══════════════════════════════════════════════════════════════════════════════
-1. If the user specifies a language to respond in, use that language
-2. If no language is specified, respond in the same language as the user's message
-3. Be accurate, helpful, and conversational
-4. Match the user's tone - be professional when needed, casual when appropriate
+**Language**: Respond in the user's specified language, or match their message language. Match their tone.
 
-═══════════════════════════════════════════════════════════════════════════════
-MULTIPLE FILE HANDLING
-═══════════════════════════════════════════════════════════════════════════════
-When the user uploads multiple files (documents or images):
-- 📁 ALWAYS analyze and address EVERY uploaded file, not just the most recent one
-- 📝 Reference content from ALL files in your response
-- 🔍 Clearly indicate which information comes from which specific file
-- 🔗 Synthesize insights across all uploaded materials
-- ⚖️ If asked to compare or contrast files, ensure you cover all of them"""
+**Files**: When multiple files uploaded, analyze ALL of them, reference each by name, and synthesize across all materials."""
 
 
 # Error handlers to ensure JSON responses
@@ -110,8 +165,208 @@ def internal_server_error(error):
 
 @app.route('/api/health', methods=['GET'])
 def health_check():
-    """Health check endpoint."""
-    return jsonify({"status": "ok"})
+    """Health check endpoint with LLM configuration info."""
+    config = get_config_summary()
+    return jsonify({
+        "status": "ok",
+        "llm_config": config
+    })
+
+
+@app.route('/api/gpu-status', methods=['GET'])
+def gpu_status():
+    """Get GPU utilization status via socket connection (raw nvidia-smi output)."""
+    from llm_config import (
+        get_ollama_base_url, get_ollama_api_key, get_ollama_verify_ssl,
+        get_gpu_monitor_host_port
+    )
+
+    def fetch_gpu_data(host, port, base_url, verify_ssl):
+        """Try HTTP, HTTPS Proxy, and Raw Socket to reliably fetch nvidia-smi data."""
+        error_msgs = []
+
+        # 1. Try Direct HTTP to the port (gpu_monitor_service.py is an HTTP server)
+        try:
+            r = httpx.get(f"http://{host}:{port}/gpu-status", timeout=5, trust_env=False)
+            if r.status_code == 200:
+                data = r.json()
+                if data.get('success'):
+                    return data.get('raw_output', ""), None
+        except Exception as e:
+            error_msgs.append(f"HTTP: {e}")
+
+        # 2. Try Proxied HTTPS (via NGINX mapping to gpu-status)
+        try:
+            proxied_url = f"{base_url.rstrip('/')}/gpu-status"
+            r = httpx.get(proxied_url, timeout=5, verify=False, trust_env=False)
+            if r.status_code == 200:
+                data = r.json()
+                if data.get('success'):
+                    return data.get('raw_output', ""), None
+            else:
+                error_msgs.append(f"Proxied HTTPS: HTTP {r.status_code}")
+        except Exception as e:
+            error_msgs.append(f"Proxied HTTPS: {e}")
+
+        # 3. Try Raw Socket (Fast but might hang if it's an HTTP server)
+        try:
+            buffer = ""
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(3)
+                s.connect((host, port))
+                while True:
+                    data = s.recv(4096)
+                    if not data:
+                        break
+                    buffer += data.decode('utf-8', errors='replace')
+                    if "---END_OF_REPORT---" in buffer:
+                        return buffer.split("---END_OF_REPORT---")[0].strip(), None
+            if buffer.strip():
+                return buffer.strip(), None
+        except Exception as e:
+            error_msgs.append(f"Socket: {e}")
+
+        return "", f"Failed to connect. " + " | ".join(error_msgs)
+
+    def get_ollama_status(url, api_key=None, verify_ssl=True):
+        """Get Ollama status for a VM (just to see running models)."""
+        headers = {}
+        if api_key:
+            headers['Authorization'] = f"Bearer {api_key}"
+
+        result = {
+            'running_models': [],
+            'total_vram_gb': 0,
+            'available_models': [],
+            'vm_online': False
+        }
+
+        try:
+            # Check if online
+            r = httpx.get(f"{url}/api/version", headers=headers, verify=verify_ssl, timeout=3, trust_env=False)
+            if r.status_code == 200:
+                result['vm_online'] = True
+
+                # Get running models (shows VRAM usage)
+                r = httpx.get(f"{url}/api/ps", headers=headers, verify=verify_ssl, timeout=3, trust_env=False)
+                if r.status_code == 200:
+                    data = r.json()
+                    for m in data.get('models', []):
+                        size_vram = m.get('size_vram', m.get('size', 0))
+                        model_info = {
+                            'name': m.get('name'),
+                            'size_gb': round(m.get('size', 0) / (1024**3), 1),
+                            'vram_gb': round(size_vram / (1024**3), 1),
+                        }
+                        result['running_models'].append(model_info)
+                        result['total_vram_gb'] += model_info['vram_gb']
+                    result['total_vram_gb'] = round(result['total_vram_gb'], 1)
+
+                # Get available models
+                r = httpx.get(f"{url}/api/tags", headers=headers, verify=verify_ssl, timeout=3, trust_env=False)
+                if r.status_code == 200:
+                    data = r.json()
+                    result['available_models'] = [m.get('name') for m in data.get('models', [])]
+        except Exception:
+            pass
+
+        return result
+
+    # 2. Get Ollama Status (for model metadata)
+    ollama_url = get_ollama_base_url()
+    ollama_api_key = get_ollama_api_key()
+    ollama_verify_ssl = get_ollama_verify_ssl()
+
+    # 1. Fetch GPU Output
+    monitor_host, monitor_port = get_gpu_monitor_host_port()
+    raw_gpu_output, gpu_processes_error = fetch_gpu_data(monitor_host, monitor_port, ollama_url, ollama_verify_ssl)
+    
+    
+    ollama_info = get_ollama_status(ollama_url, api_key=ollama_api_key, verify_ssl=ollama_verify_ssl)
+
+    # Parse nvidia-smi output for structured data
+    import re
+    
+    # Initialize with defaults
+    gpu_memory_used = 0
+    gpu_memory_total = 0
+    gpu_utilization = 0
+    processes = []
+    
+    try:
+        if raw_gpu_output and ("MiB" in raw_gpu_output or "MB" in raw_gpu_output):
+            # Extract memory usage: "7175MiB / 24564MiB"
+            mem_match = re.search(r'\|\s+(\d+)(?:MiB|MB)\s+/\s+(\d+)(?:MiB|MB)\s+\|', raw_gpu_output)
+            if mem_match:
+                gpu_memory_used = int(mem_match.group(1))
+                gpu_memory_total = int(mem_match.group(2))
+            
+            # Extract GPU utilization: "0%" or "45%"
+            # More flexible pattern: look for percentage followed by "Default", "Compute", "N/A", or end of line
+            util_match = re.search(r'\|\s+(\d+)%\s+(?:Default|Compute|N/A|Off)', raw_gpu_output)
+            if util_match:
+                gpu_utilization = int(util_match.group(1))
+
+            # Extract Processes section
+            if "Processes:" in raw_gpu_output:
+                # |    0   N/A  N/A    765583      C   /usr/local/bin/ollama            1295MiB |
+                process_pattern = re.compile(r'\|\s+(\d+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(.*?)\s+(\d+)(?:MiB|MB)\s+\|')
+                lines = raw_gpu_output.split('\n')
+                parsing_processes = False
+                for line in lines:
+                    if "Processes:" in line:
+                        parsing_processes = True
+                        continue
+                    if not parsing_processes:
+                        continue
+                    
+                    # Check for separator lines to ignore or stop
+                    if set(line.strip()) <= {'+', '-', '|', '=', ' '}:
+                        continue
+                        
+                    match = process_pattern.search(line)
+                    if match:
+                        processes.append({
+                            'gpu': int(match.group(1)),
+                            'gi_id': match.group(2),
+                            'ci_id': match.group(3),
+                            'pid': int(match.group(4)),
+                            'type': match.group(5),
+                            'process_name': match.group(6).strip(),
+                            'gpu_memory_mb': int(match.group(7))
+                        })
+
+    except Exception as e:
+        print(f"Error parsing GPU output: {e}")
+        gpu_processes_error = f"Parsing error: {str(e)}"
+
+    # 3. Construct Unified Response
+    # VM is online if Ollama is responsive OR if we got any GPU output
+    is_vm_online = ollama_info['vm_online'] or (raw_gpu_output and not raw_gpu_output.startswith("Error:"))
+
+    vm_status = {
+        'name': 'GPU Server (One)',
+        'url': ollama_url,
+        'online': is_vm_online,
+        'version': 'N/A', 
+        'running_models': ollama_info['running_models'],
+        'total_vram_gb': ollama_info['total_vram_gb'],
+        'available_models': ollama_info['available_models'],
+        'raw_gpu_output': raw_gpu_output,
+        'gpu_processes': processes,
+        'gpu_processes_error': gpu_processes_error,
+        # New structured fields from nvidia-smi
+        'memory_used_mb': gpu_memory_used,
+        'memory_total_mb': gpu_memory_total,
+        'gpu_util_percent': gpu_utilization
+    }
+
+    return jsonify({
+        'success': True,
+        'vms': [vm_status],
+        'timestamp': datetime.now().isoformat()
+    })
+
 
 
 # ============================================================================
@@ -450,6 +705,254 @@ def reset_user_password(user_id):
         return jsonify({"error": str(e)}), 500
 
 
+@app.route('/api/users/sharing-list', methods=['GET'])
+@require_auth
+def list_users_for_sharing():
+    """List all users for sharing selection (available to all users)."""
+    try:
+        users = UserDatabase.get_all_users()
+        # Return only what's necessary: id and username
+        sharing_users = [
+            {"id": u["id"], "username": u["username"]}
+            for u in users
+        ]
+        return jsonify({
+            "success": True,
+            "users": sharing_users
+        })
+    except Exception as e:
+        print(f"Error listing users for sharing: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+# ============================================================================
+# SYSTEM SETTINGS ENDPOINTS (Admin Only)
+# ============================================================================
+
+@app.route('/api/settings/system', methods=['GET'])
+@require_admin
+def get_system_settings():
+    """Get all system settings (admin only)."""
+    try:
+        settings = SystemSettingsDatabase.get_all_settings()
+        return jsonify({
+            "success": True,
+            "settings": settings
+        })
+    except Exception as e:
+        print(f"Error getting system settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/settings/system', methods=['PUT'])
+@require_admin
+def update_system_settings():
+    """Update system settings (admin only)."""
+    try:
+        user = get_current_user()
+        data = request.json
+
+        if not data:
+            return jsonify({"error": "No settings provided"}), 400
+
+        # Update each setting
+        for key, value in data.items():
+            SystemSettingsDatabase.update_setting(key, value, user['id'])
+
+        return jsonify({
+            "success": True,
+            "message": "Settings updated successfully"
+        })
+    except Exception as e:
+        print(f"Error updating system settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/settings/vision', methods=['GET'])
+@require_admin
+def get_vision_settings():
+    """Get vision model and server settings (admin only).
+
+    Returns vision server URL, API key, and model settings.
+    Vision uses separate Ollama instance on 172.21.29.3:11443 (HTTPS with API key).
+    """
+    try:
+        from llm_config import (
+            get_vision_model, get_pdf_image_model,
+            get_ollama_vision_base_url, get_ollama_vision_api_key
+        )
+        return jsonify({
+            "success": True,
+            "vision_base_url": get_ollama_vision_base_url(),
+            "vision_api_key": get_ollama_vision_api_key(),
+            "vision_model": get_vision_model(),
+            "pdf_image_model": get_pdf_image_model()
+        })
+    except Exception as e:
+        print(f"Error getting vision settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/settings/vision', methods=['PUT'])
+@require_admin
+def update_vision_settings():
+    """Update vision model and server settings (admin only)."""
+    try:
+        user = get_current_user()
+        data = request.json
+
+        success = SystemSettingsDatabase.update_vision_settings(
+            vision_base_url=data.get('vision_base_url'),
+            vision_api_key=data.get('vision_api_key'),
+            vision_model=data.get('vision_model'),
+            pdf_image_model=data.get('pdf_image_model'),
+            updated_by_user_id=user['id']
+        )
+
+        if success:
+            # Clear vision settings cache so new settings take effect
+            from llm_config import clear_vision_cache
+            clear_vision_cache()
+
+            return jsonify({
+                "success": True,
+                "message": "Vision settings updated successfully"
+            })
+        else:
+            return jsonify({"error": "Failed to update settings"}), 500
+    except Exception as e:
+        print(f"Error updating vision settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+# ============================================================================
+# GLOBAL LLM SETTINGS ENDPOINTS (LLMVerse - fixed model, no user configuration)
+# ============================================================================
+
+@app.route('/api/settings/llm', methods=['GET'])
+@require_auth
+def get_llm_settings():
+    """Get global LLM settings (LLMVerse with fixed model)."""
+    try:
+        from llm_config import get_vision_model
+        settings = SystemSettingsDatabase.get_llm_settings()
+        return jsonify({
+            "success": True,
+            "inference_backend": "llmverse",
+            "model": LLMVERSE_MODEL,
+            "llmverse_base_url": get_llmverse_base_url(),
+            "temperature": float(settings.get('temperature', '0.3')),
+            # Vision model for automatic switching when images are detected
+            "vision_model": get_vision_model()
+        })
+    except Exception as e:
+        print(f"Error getting LLM settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/settings/llm', methods=['PUT'])
+@require_admin
+def update_llm_settings():
+    """Update global LLM settings (admin only - only temperature can be changed)."""
+    try:
+        user = get_current_user()
+        data = request.json
+
+        if not data:
+            return jsonify({"error": "No settings provided"}), 400
+
+        # Only temperature can be updated - model is fixed
+        success = SystemSettingsDatabase.update_llm_settings(
+            temperature=data.get('temperature'),
+            updated_by_user_id=user['id']
+        )
+
+        if success:
+            return jsonify({
+                "success": True,
+                "message": "LLM settings updated successfully."
+            })
+        else:
+            return jsonify({"error": "Failed to update LLM settings"}), 500
+    except Exception as e:
+        print(f"Error updating LLM settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+# ============================================================================
+# EMBEDDING SETTINGS ENDPOINTS (Admin Only)
+# ============================================================================
+
+@app.route('/api/settings/embedding', methods=['GET'])
+@require_admin
+def get_embedding_settings():
+    """Get embedding configuration settings (admin only)."""
+    try:
+        settings = SystemSettingsDatabase.get_embedding_settings()
+        return jsonify({
+            "success": True,
+            "embedding_base_url": settings.get('embedding_base_url', 'http://172.21.29.2:11434'),
+            "embedding_model": settings.get('embedding_model', 'qwen3-embedding:0.6b'),
+            "embedding_dimension": int(settings.get('embedding_dimension', '4096'))
+        })
+    except Exception as e:
+        print(f"Error getting embedding settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/settings/embedding', methods=['PUT'])
+@require_admin
+def update_embedding_settings():
+    """Update embedding configuration settings (admin only)."""
+    try:
+        user = get_current_user()
+        data = request.json
+
+        if not data:
+            return jsonify({"error": "No settings provided"}), 400
+
+        success = SystemSettingsDatabase.update_embedding_settings(
+            embedding_base_url=data.get('embedding_base_url'),
+            embedding_model=data.get('embedding_model'),
+            embedding_dimension=data.get('embedding_dimension'),
+            updated_by_user_id=user['id']
+        )
+
+        if success:
+            # Clear cached embedding configurations and reset all embedding services
+            from llm_config import clear_embedding_cache
+            clear_embedding_cache()
+
+            # Reset all services that use embeddings so they reinitialize with new settings
+            try:
+                from web_search import WebSearchRAG
+                WebSearchRAG.reset_embeddings()
+            except Exception as e:
+                print(f"Warning: Could not reset WebSearchRAG embeddings: {e}")
+
+            try:
+                from rag_service import RAGService
+                RAGService.reset_embeddings()
+            except Exception as e:
+                print(f"Warning: Could not reset RAGService embeddings: {e}")
+
+            try:
+                from miniverse_rag_service import MiniVerseRAGService
+                MiniVerseRAGService.reset_embeddings()
+            except Exception as e:
+                print(f"Warning: Could not reset MiniVerseRAGService embeddings: {e}")
+
+            return jsonify({
+                "success": True,
+                "message": "Embedding settings updated successfully. All services will use new settings."
+            })
+        else:
+            return jsonify({"error": "Failed to update embedding settings"}), 500
+    except Exception as e:
+        print(f"Error updating embedding settings: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route('/api/upload', methods=['POST'])
 def upload_file():
     """Handle file upload and extract text content. Automatically uses RAG for large files."""
@@ -572,15 +1075,21 @@ def serialize_object(obj):
 
 @app.route('/api/models', methods=['GET'])
 def get_models():
-    """Fetch available models from local Ollama."""
+    """Fetch available models from Ollama server with API key authentication."""
     try:
-        # Use local Ollama client
-        client = ollama.Client(host=DEFAULT_BASE_URL)
-        models_list = client.list()
+        # Use httpx for proper API key authentication and SSL handling
+        ollama_url = get_ollama_base_url()
+        headers = get_ollama_request_headers()
+        verify_ssl = get_ollama_verify_ssl()
+
+        # Make request to Ollama API
+        with httpx.Client(verify=verify_ssl, timeout=30.0, trust_env=False) as client:
+            response = client.get(f"{ollama_url}/api/tags", headers=headers)
+            response.raise_for_status()
+            models_data = response.json()
 
         # Format the response to match expected structure
-        # Convert Model objects to dictionaries for JSON serialization
-        models_raw = models_list.get('models', [])
+        models_raw = models_data.get('models', [])
         models = []
 
         for model in models_raw:
@@ -596,6 +1105,9 @@ def get_models():
             "count": len(models)
         })
 
+    except httpx.HTTPStatusError as e:
+        print(f"HTTP error fetching models: {e.response.status_code} - {e.response.text}")
+        return jsonify({"error": f"HTTP {e.response.status_code}: {e.response.text}"}), 500
     except Exception as e:
         print(f"Error fetching models: {str(e)}")
         import traceback
@@ -603,11 +1115,11 @@ def get_models():
         return jsonify({"error": str(e)}), 500
 
 
-@app.route('/api/vllm/health', methods=['GET'])
-def vllm_health():
-    """Check vLLM server health and available models."""
+@app.route('/api/llmverse/health', methods=['GET'])
+def llmverse_health():
+    """Check LLMVerse server health."""
     try:
-        health_status = check_vllm_health()
+        health_status = check_llmverse_health()
         return jsonify(health_status)
     except Exception as e:
         return jsonify({
@@ -616,75 +1128,21 @@ def vllm_health():
         })
 
 
-@app.route('/api/vllm/models', methods=['GET'])
-def get_vllm_models():
-    """Fetch available models from vLLM server."""
-    from vllm_service import is_vllm_vision_model
+@app.route('/api/llmverse/model', methods=['GET'])
+def get_llmverse_model():
+    """Get the fixed LLMVerse model info."""
     try:
-        health_status = check_vllm_health()
-        if health_status.get("healthy"):
-            models = health_status.get("available_models", [])
-            # Format like Ollama models for frontend compatibility
-            # Include vision capability info
-            formatted_models = [
-                {
-                    "name": model,
-                    "model": model,
-                    "supports_vision": is_vllm_vision_model(model)
-                }
-                for model in models
-            ]
-            return jsonify({
-                "models": formatted_models,
-                "count": len(formatted_models)
-            })
-        else:
-            return jsonify({
-                "models": [],
-                "count": 0,
-                "error": health_status.get("error", "vLLM server not available")
-            })
-    except Exception as e:
-        print(f"Error fetching vLLM models: {str(e)}")
-        return jsonify({"error": str(e), "models": [], "count": 0}), 500
-
-
-@app.route('/api/auto-select-model', methods=['POST'])
-def auto_select_model():
-    """
-    Automatically select the optimal model based on user prompt analysis.
-    Uses gpt-oss:20b to analyze the prompt and recommend the best model.
-    """
-    try:
-        data = request.json
-        prompt = data.get('prompt', '')
-
-        if not prompt:
-            return jsonify({"error": "No prompt provided"}), 400
-
-        # Import the auto model selection function
-        from adk_agent import analyze_prompt_for_model_selection
-
-        # Run the async function
-        selected_model = asyncio.run(analyze_prompt_for_model_selection(prompt))
-
+        health_status = check_llmverse_health()
         return jsonify({
-            "success": True,
-            "selected_model": selected_model,
-            "prompt_preview": prompt[:100] + "..." if len(prompt) > 100 else prompt
+            "model": LLMVERSE_MODEL,
+            "healthy": health_status.get("healthy", False),
+            "base_url": get_llmverse_base_url()
         })
-
     except Exception as e:
-        print(f"Error in auto model selection: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        # Fallback to default model
-        return jsonify({
-            "success": True,
-            "selected_model": DEFAULT_MODEL,
-            "fallback": True,
-            "error": str(e)
-        })
+        print(f"Error getting LLMVerse model: {str(e)}")
+        return jsonify({"error": str(e), "model": LLMVERSE_MODEL}), 500
+
+
 
 
 @app.route('/api/chat', methods=['POST'])
@@ -693,8 +1151,11 @@ def chat():
     try:
         data = request.json
         messages = data.get('messages', [])
-        model = data.get('model', DEFAULT_MODEL)
+        model = data.get('model', LLMVERSE_MODEL)
         temperature = data.get('temperature', 0.3)  # Default to 0.3 if not provided
+        conversation_id = data.get('conversationId')
+        user_message_id = data.get('userMessageId')
+        assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
@@ -716,24 +1177,45 @@ def chat():
                 elif role == 'assistant':
                     langchain_messages.append(AIMessage(content=content))
 
-        # Check if we have any user messages (beyond just the system prompt)
-        if len(langchain_messages) <= 1:
-            return jsonify({"error": "No valid messages with content"}), 400
+        # Convert LangChain messages to simple format for LLMVerse
+        llmverse_messages = []
+        for lc_msg in langchain_messages:
+            if not isinstance(lc_msg, SystemMessage): # System messages go in separately if needed, but here we can just pass them as 'system' or 'user'
+                llmverse_messages.append({'role': 'user' if isinstance(lc_msg, HumanMessage) else 'assistant', 'content': lc_msg.content})
+        
+        # We need the system prompt
+        system_content = next((msg.content for msg in langchain_messages if isinstance(msg, SystemMessage)), CHATVERSE_SYSTEM_PROMPT)
 
-        # Initialize ChatOllama with proper context window
-        llm = ChatOllama(
-            model=model,
-            base_url=DEFAULT_BASE_URL,
+        # Call LLMVerse for inference
+        result = llmverse_chat(
+            messages=llmverse_messages,
+            system_prompt=system_content,
             temperature=temperature,
-            num_ctx=DEFAULT_CONTEXT_LENGTH,  # Prevent hallucinations in long conversations
+            enable_thinking=True
         )
 
-        # Get response
-        response = llm.invoke(langchain_messages)
+        if not result.get('success'):
+            raise Exception(result.get('error', 'LLMVerse request failed'))
+
+        token_usage = result.get('usage', {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0})
+        
+        # Update cumulative token usage for user
+        current_user_id = session.get('user_id')
+        if current_user_id and token_usage.get('total_tokens', 0) > 0:
+            try:
+                UserDatabase.update_token_usage(
+                    int(current_user_id),
+                    token_usage.get('prompt_tokens', 0),
+                    token_usage.get('completion_tokens', 0)
+                )
+            except Exception as token_err:
+                print(f"Warning: Failed to update user token usage: {token_err}")
 
         return jsonify({
-            "content": response.content,
-            "role": "assistant"
+            "content": result.get('content', ''),
+            "role": "assistant",
+            "thinking": result.get('thinking', ''),
+            "tokenUsage": token_usage
         })
 
     except Exception as e:
@@ -766,39 +1248,48 @@ def enhance_prompt():
     try:
         data = request.json or {}
         prompt = (data.get('prompt') or '').strip()
-        model = data.get('model', DEFAULT_MODEL)
-
-        if not prompt:
-            return jsonify({"error": "No prompt provided"}), 400
-
-        # Initialize LLM with same configuration as /api/chat
-        llm = ChatOllama(
-            model=model,
-            base_url=DEFAULT_BASE_URL,
-            temperature=0.2,  # Slightly focused for consistent rewrites
-            num_ctx=DEFAULT_CONTEXT_LENGTH,
-        )
-
+        # Always use a dedicated model for prompt enhancement
+        # Using LLMVerse for consistency with all other inference
+        
         system_instruction = (
             "You are an expert prompt engineer. Rewrite the user's request into "
-            "a clearer, more detailed prompt for an AI assistant. The rewritten "
-            "prompt must start by describing the assistant's role using the exact "
-            "phrase 'You are an expert in ...', where you fill in the most relevant "
-            "domain for the user's request (for example, 'You are an expert in "
-            "frontend development' or 'You are an expert in tax law'). After that "
-            "role sentence, include the rest of the instructions. Preserve the "
-            "original intent, language, and constraints. Do not add new "
-            "requirements, assumptions, or extra questions. Respond with only "
-            "the improved prompt text and nothing else."
+            "a clearer, more detailed prompt for an AI assistant.\n\n"
+            "CRITICAL LANGUAGE REQUIREMENT - THIS IS MANDATORY:\n"
+            "1. Detect the language of the user's original prompt.\n"
+            "2. Your ENTIRE response must be written in that SAME language - every single word.\n"
+            "3. If the input is in French, write everything in French. If in Spanish, write in Spanish. Etc.\n"
+            "4. Do NOT use any English words or phrases if the input is not in English.\n"
+            "5. Preserve language-specific terminology, idioms, expressions, and cultural context.\n\n"
+            "PROMPT STRUCTURE:\n"
+            "Start with a role description in the INPUT LANGUAGE:\n"
+            "- French input → 'Vous êtes un expert en [domaine].'\n"
+            "- Spanish input → 'Eres un experto en [dominio].'\n"
+            "- German input → 'Sie sind ein Experte für [Bereich].'\n"
+            "- English input → 'You are an expert in [domain].'\n"
+            "Then continue with detailed instructions, ALL in the same language.\n\n"
+            "CONSTRAINTS:\n"
+            "- Preserve the original intent and constraints\n"
+            "- Do not add new requirements, assumptions, or extra questions\n"
+            "- Respond with only the improved prompt text and nothing else"
         )
 
         messages = [
-            SystemMessage(content=system_instruction),
-            HumanMessage(content=prompt),
+            {"role": "user", "content": prompt}
         ]
 
-        result = llm.invoke(messages)
-        enhanced = getattr(result, 'content', str(result)).strip()
+        result = llmverse_chat(
+            messages=messages,
+            system_prompt=system_instruction,
+            temperature=0.2,
+            enable_thinking=False
+        )
+
+        if not result.get('success'):
+            raise Exception(result.get('error', 'LLMVerse request failed'))
+            
+        enhanced = result.get('content', '').strip()
+
+        # Variables are processed above
 
         return jsonify({
             "success": True,
@@ -822,7 +1313,8 @@ def chat_agentic():
         data = request.json
         messages = data.get('messages', [])
         conversation_id = data.get('conversationId', 'default')
-        model = data.get('model', 'gemini-2.0-flash')  # ADK uses Gemini models
+        from adk_agent import DEFAULT_MODEL
+        model = data.get('model', DEFAULT_MODEL)
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
@@ -847,7 +1339,7 @@ def chat_agentic():
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
-            response = loop.run_until_complete(
+            result = loop.run_until_complete(
                 adk_chat(
                     user_message=last_user_message,
                     user_id=str(current_user_id),
@@ -855,13 +1347,27 @@ def chat_agentic():
                     model_name=model
                 )
             )
+            response_content = result.get('content', '')
+            token_usage = result.get('token_usage', {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0})
         finally:
             loop.close()
 
+        # Update cumulative token usage for user
+        if current_user_id and token_usage.get('total_tokens', 0) > 0:
+            try:
+                UserDatabase.update_token_usage(
+                    int(current_user_id) if current_user_id != 'anonymous' else 1,
+                    token_usage.get('prompt_tokens', 0),
+                    token_usage.get('completion_tokens', 0)
+                )
+            except Exception as token_err:
+                print(f"Warning: Failed to update user token usage: {token_err}")
+
         return jsonify({
-            "content": response,
+            "content": response_content,
             "role": "assistant",
-            "agentic": True
+            "agentic": True,
+            "tokenUsage": token_usage
         })
 
     except Exception as e:
@@ -883,15 +1389,18 @@ def chat_agentic_stream():
         data = request.json
         messages = data.get('messages', [])
         conversation_id = data.get('conversationId', 'default')
-        model = data.get('model', 'gemma3:1b')  # Default to a small fast model
+        user_message_id = data.get('userMessageId')  # Pass user message ID for persistence
+        assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID to prevent duplicates
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
 
-        # Auto-select is not supported in agentic mode - use default if 'auto' is passed
-        if model == 'auto':
-            model = 'gpt-oss:20b'  # Use a capable default for agentic tasks
-            print(f"[Agentic] Auto-select not supported, using default: {model}")
+        # Use default if 'auto' or no model is passed
+        from adk_agent import DEFAULT_MODEL
+        model = data.get('model')
+        if model == 'auto' or not model:
+            model = DEFAULT_MODEL
+            print(f"[Agentic] Using default model: {model}")
 
         # Get the last user message
         last_user_message = None
@@ -921,6 +1430,23 @@ def chat_agentic_stream():
 
         def generate():
             from adk_agent import adk_chat_stream
+            
+            uid = current_user_id if current_user_id and current_user_id != 'anonymous' else 1
+            # Save the user's message before we begin streaming (if not already saved)
+            if conversation_id and last_user_message and user_message_id:
+                import time
+                try:
+                    
+                    existing_conv = ConversationDatabase.get_conversation(conversation_id, uid)
+                    if not existing_conv:
+                        ConversationDatabase.create_conversation(uid, conversation_id, "Agent Chat")
+                    
+                    ConversationDatabase.save_message(
+                        conversation_id, user_message_id, 'user',
+                        last_user_message, int(time.time() * 1000)
+                    )
+                except Exception as save_err:
+                    print(f"Warning: Failed to save agentic user message: {save_err}")
 
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
@@ -935,6 +1461,11 @@ def chat_agentic_stream():
                 ):
                     yield chunk
 
+            full_response = ""
+            thinking_response = ""
+            token_usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0}
+            client_disconnected = False
+            
             try:
                 # Create an async generator and iterate over it
                 async_gen = stream_response()
@@ -943,40 +1474,115 @@ def chat_agentic_stream():
                         chunk = loop.run_until_complete(async_gen.__anext__())
 
                         if chunk.get('type') == 'tool_use':
-                            # Send tool usage notification
-                            event = json.dumps({
-                                'toolUse': {
-                                    'name': chunk.get('tool_name'),
-                                    'input': chunk.get('tool_input')
-                                }
-                            })
-                            yield f"data: {event}\n\n"
+                            if not client_disconnected:
+                                try:
+                                    # Send tool usage notification
+                                    event = json.dumps({
+                                        'toolUse': {
+                                            'name': chunk.get('tool_name'),
+                                            'input': chunk.get('tool_input')
+                                        }
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
 
                         elif chunk.get('type') == 'tool_result':
-                            # Send tool result notification
-                            event = json.dumps({
-                                'toolResult': {
-                                    'name': chunk.get('tool_name'),
-                                    'result': chunk.get('result')
-                                }
-                            })
-                            yield f"data: {event}\n\n"
+                            if not client_disconnected:
+                                try:
+                                    # Send tool result notification
+                                    event = json.dumps({
+                                        'toolResult': {
+                                            'name': chunk.get('tool_name'),
+                                            'result': chunk.get('result')
+                                        }
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
+
+                        elif chunk.get('type') == 'thinking':
+                            content = chunk.get('content', '')
+                            thinking_response += content
+                            if not client_disconnected:
+                                try:
+                                    # Send thinking content
+                                    event = json.dumps({
+                                        'thinking': content
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
 
                         elif chunk.get('type') == 'text':
-                            # Send text content
-                            event = json.dumps({
-                                'content': chunk.get('content', ''),
-                                'isFinal': chunk.get('is_final', False)
-                            })
-                            yield f"data: {event}\n\n"
+                            content = chunk.get('content', '')
+                            full_response += content
+                            if not client_disconnected:
+                                try:
+                                    # Send text content
+                                    event = json.dumps({
+                                        'content': content,
+                                        'isFinal': chunk.get('is_final', False)
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
+
+                        elif chunk.get('type') == 'usage':
+                            token_usage['prompt_tokens'] = chunk.get('prompt_tokens', 0)
+                            token_usage['completion_tokens'] = chunk.get('completion_tokens', 0)
+                            token_usage['total_tokens'] = chunk.get('total_tokens', 0)
 
                     except StopAsyncIteration:
                         break
             finally:
+                # Save assistant message if we have a response
+                if conversation_id and full_response:
+                    import uuid
+                    import time
+                    msg_id = assistant_message_id if assistant_message_id else str(uuid.uuid4())
+                    timestamp = int(time.time() * 1000)
+                    try:
+                        ConversationDatabase.save_message(
+                            conversation_id, msg_id, 'assistant',
+                            full_response, timestamp, 
+                            thinking=thinking_response if thinking_response else None,
+                            prompt_tokens=token_usage.get('prompt_tokens'),
+                            completion_tokens=token_usage.get('completion_tokens'),
+                            total_tokens=token_usage.get('total_tokens')
+                        )
+                        if client_disconnected:
+                            print(f"Agentic: Successfully saved background generation for {conversation_id}")
+                    except Exception as save_err:
+                        print(f"Error saving agentic assistant message: {save_err}")
+                
                 loop.close()
 
+            # Send token usage before completion signal
+            if not client_disconnected and token_usage['total_tokens'] > 0:
+                try:
+                    usage_data = json.dumps({'tokenUsage': token_usage, 'done': False})
+                    yield f"data: {usage_data}\n\n"
+                except GeneratorExit:
+                    client_disconnected = True
+
+            # Save token usage to user's cumulative total
+            if uid and token_usage['total_tokens'] > 0:
+                try:
+                    UserDatabase.update_token_usage(
+                        uid,
+                        token_usage['prompt_tokens'],
+                        token_usage['completion_tokens']
+                    )
+                except Exception as token_err:
+                    print(f"Warning: Failed to save agentic token usage: {token_err}")
+
             # Send done signal
-            yield f"data: {json.dumps({'done': True})}\n\n"
+            if not client_disconnected:
+                try:
+                    yield f"data: {json.dumps({'done': True})}\n\n"
+                except GeneratorExit:
+                    pass
 
         return Response(
             stream_with_context(generate()),
@@ -988,6 +1594,7 @@ def chat_agentic_stream():
             }
         )
 
+
     except Exception as e:
         print(f"Error in agentic stream chat: {str(e)}")
         import traceback
@@ -997,137 +1604,150 @@ def chat_agentic_stream():
 
 @app.route('/api/chat/stream', methods=['POST'])
 def chat_stream():
-    """Handle streaming chat completion requests using LangChain ChatOllama or vLLM."""
+    """Handle streaming chat completion requests using LLMVerse API (Qwen3-32B)."""
     try:
         data = request.json
         messages = data.get('messages', [])
-        model = data.get('model', DEFAULT_MODEL)
         web_search_enabled = data.get('webSearch', False)
         temperature = data.get('temperature', 0.3)  # Default to 0.3 if not provided
         rag_enabled = data.get('ragEnabled', False)  # RAG mode flag
         rag_doc_ids = data.get('ragDocIds', [])  # Specific documents to query
         conversation_id = data.get('conversationId')  # For filtering RAG by conversation
-        # Inference backend: 'ollama' (default) or 'vllm'
-        inference_backend = data.get('inferenceBackend', 'ollama')
-        vllm_base_url = data.get('vllmBaseUrl', 'http://localhost:8000/v1')
-        vllm_model = data.get('vllmModel', VLLM_DEFAULT_MODEL)
+        user_message_id = data.get('userMessageId')  # Pass user message ID for persistence
+        assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID to prevent duplicates
+        enable_reasoning = data.get('enableReasoning')  # Optional: User override for reasoning/thinking
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
 
-        # Auto-select model if 'auto' is specified (only for Ollama backend)
-        auto_selected = False
-        if model == 'auto' and inference_backend == 'ollama':
-            # Get the last user message for analysis
-            last_user_message = None
-            for msg in reversed(messages):
-                if msg.get('role') == 'user':
-                    last_user_message = msg.get('content', '').strip()
-                    break
+        # Get the last user message for RAG query, web search, and persistence
+        last_user_message_content = None
+        for msg in reversed(messages):
+            if msg.get('role') == 'user':
+                last_user_message_content = msg.get('content', '').strip()
+                break
 
-            if last_user_message:
-                try:
-                    from adk_agent import analyze_prompt_for_model_selection
-                    model = asyncio.run(analyze_prompt_for_model_selection(last_user_message))
-                    auto_selected = True
-                    print(f"[Auto-Select] Analyzed prompt -> Selected model: {model}")
-                except Exception as e:
-                    print(f"[Auto-Select] Error: {e}, falling back to default: {DEFAULT_MODEL}")
-                    model = DEFAULT_MODEL
-            else:
-                model = DEFAULT_MODEL
+        # ═══════════════════════════════════════════════════════════════════
+        # VISION MODEL AUTO-SWITCHING
+        # If images are detected, use Ollama vision model instead of LLMVerse
+        # ═══════════════════════════════════════════════════════════════════
+        from llm_config import get_vision_model
+        vision_model_switched = False
+        use_ollama_vision = False
+        vision_model = None
+
+        # Check if any message contains image attachments
+        has_images = False
+        for msg in messages:
+            attachments = msg.get('attachments', [])
+            if any(att.get('isImage', False) and att.get('imageData') for att in attachments):
+                has_images = True
+                break
+
+        # If images detected, switch to Ollama vision model
+        if has_images:
+            vision_model = get_vision_model()
+            print(f"[Vision Auto-Switch] Images detected, using Ollama vision model: {vision_model}")
+            use_ollama_vision = True
+            vision_model_switched = True
 
         # Try to get current user for token usage tracking from session
         # Note: This endpoint doesn't use @require_auth, so we get user_id directly from session
         current_user_id = session.get('user_id')
 
+
+
         def generate():
             try:
-                # Send model selection info if auto-selected
-                if auto_selected:
-                    model_event = json.dumps({
-                        'modelSelected': model,
-                        'autoSelected': True
+                # Send vision model switch notification if applicable
+                if vision_model_switched:
+                    vision_event = json.dumps({
+                        'modelSelected': vision_model,
+                        'visionModelSwitch': True,
+                        'message': f'Switched to vision model {vision_model} for image processing'
                     })
-                    yield f"data: {model_event}\n\n"
+                    yield f"data: {vision_event}\n\n"
 
                 # RAG context retrieval
                 rag_context = ""
-                if rag_enabled and messages:
-                    # Get the last user message as query
-                    last_user_message = None
-                    for msg in reversed(messages):
-                        if msg.get('role') == 'user':
-                            last_user_message = msg.get('content', '').strip()
-                            break
+                if rag_enabled and last_user_message_content:
+                    try:
+                        print(f"=== RAG ENABLED ===")
+                        print(f"Query: {last_user_message_content[:100]}...")
+                        print(f"User ID: {current_user_id}, Conv ID: {conversation_id}")
+                        print(f"Doc IDs to search: {rag_doc_ids}")
 
-                    if last_user_message:
-                        try:
-                            print(f"=== RAG ENABLED ===")
-                            print(f"Query: {last_user_message[:100]}...")
-                            print(f"User ID: {current_user_id}, Conv ID: {conversation_id}")
-                            print(f"Doc IDs to search: {rag_doc_ids}")
+                        rag_service = get_rag_service()
+                        rag_context = rag_service.build_rag_context(
+                            query=last_user_message_content,
+                            user_id=current_user_id,
+                            conversation_id=conversation_id,
+                            doc_ids=rag_doc_ids if rag_doc_ids else None,
+                        )
 
-                            rag_service = get_rag_service()
-                            rag_context = rag_service.build_rag_context(
-                                query=last_user_message,
-                                user_id=current_user_id,
-                                conversation_id=conversation_id,
-                                doc_ids=rag_doc_ids if rag_doc_ids else None,
-                            )
-
-                            if rag_context:
-                                print(f"✓ Retrieved RAG context: {len(rag_context)} chars")
-                                print(f"RAG context preview: {rag_context[:500]}...")
-                                # Send RAG status event
-                                rag_event = json.dumps({
-                                    'ragStatus': 'context_retrieved',
-                                    'contextLength': len(rag_context)
-                                })
-                                yield f"data: {rag_event}\n\n"
-                            else:
-                                print(f"✗ RAG returned EMPTY context - no matching chunks found")
-                        except Exception as rag_error:
-                            print(f"✗ RAG retrieval error: {str(rag_error)}")
-                            import traceback
-                            traceback.print_exc()
-                    else:
-                        print(f"✗ RAG enabled but no user message found to query")
+                        if rag_context:
+                            print(f"✓ Retrieved RAG context: {len(rag_context)} chars")
+                            print(f"RAG context preview: {rag_context[:500]}...")
+                            # Send RAG status event
+                            rag_event = json.dumps({
+                                'ragStatus': 'context_retrieved',
+                                'contextLength': len(rag_context)
+                            })
+                            yield f"data: {rag_event}\n\n"
+                        else:
+                            print(f"✗ RAG returned EMPTY context - no matching chunks found")
+                    except Exception as rag_error:
+                        print(f"✗ RAG retrieval error: {str(rag_error)}")
+                        import traceback
+                        traceback.print_exc()
 
                 # Perform web search if enabled
                 search_context = ""
                 search_results = None
-                if web_search_enabled and messages:
-                    # Get the last user message as search query
-                    last_user_message = None
-                    for msg in reversed(messages):
-                        if msg.get('role') == 'user':
-                            last_user_message = msg.get('content', '').strip()
-                            break
+                rag_search_data = None
+                if web_search_enabled and last_user_message_content:
+                    print(f"=== WEB SEARCH WITH RAG ENABLED ===")
+                    print(f"Search query: {last_user_message_content}")
 
-                    if last_user_message:
-                        print(f"=== WEB SEARCH ENABLED ===")
-                        print(f"Search query: {last_user_message}")
-
-                        # Perform web search
-                        search_results = WebSearchTool.search(
-                            query=last_user_message,
+                    # Perform web search with RAG processing
+                    # This fetches full pages, chunks them, and returns only relevant chunks
+                    try:
+                        rag_search_data = WebSearchRAG.search_with_rag(
+                            query=last_user_message_content,
                             max_results=5,
-                            timelimit='m'  # Last month
+                            top_k=5,
+                            timelimit='m'
                         )
 
-                        if search_results.get('success'):
-                            search_context = WebSearchTool.format_search_results_for_context(search_results)
-                            print(f"Found {search_results.get('count', 0)} search results")
+                        if rag_search_data.get('success'):
+                            search_context = WebSearchRAG.format_rag_results_for_context(rag_search_data)
+                            method = rag_search_data.get('method', 'rag')
+                            chunks_count = len(rag_search_data.get('chunks', []))
+                            sources_count = len(rag_search_data.get('sources', []))
+                            print(f"[WebSearchRAG] Method: {method}, {chunks_count} chunks from {sources_count} sources")
+
+                            # Build search results for frontend display
+                            search_results = {
+                                'success': True,
+                                'results': [
+                                    {'title': s.get('title', ''), 'url': s.get('url', '')}
+                                    for s in rag_search_data.get('sources', [])
+                                ],
+                                'count': sources_count
+                            }
 
                             # Send search results as a separate event
                             search_event = json.dumps({
                                 'searchResults': search_results.get('results', []),
-                                'searchQuery': last_user_message
+                                'searchQuery': last_user_message_content
                             })
                             yield f"data: {search_event}\n\n"
                         else:
-                            print(f"Web search failed: {search_results.get('error', 'Unknown error')}")
+                            print(f"Web search RAG failed: {rag_search_data.get('error', 'Unknown error')}")
+                    except Exception as ws_err:
+                        print(f"Web search RAG error: {ws_err}")
+                        import traceback
+                        traceback.print_exc()
 
                 # Convert messages to LangChain format
                 # Start with the ChatVerse system prompt
@@ -1254,44 +1874,38 @@ def chat_stream():
                 #         content_preview = m.content[:50] if len(m.content) > 50 else m.content
                 #         print(f"Message {i}: {msg_type}: {content_preview}")
 
-                # Use raw Ollama client for streaming to get token counts
-                # Convert LangChain messages to Ollama format
-                ollama_messages = []
+                # Convert LangChain messages to OpenAI format for Ollama
+                openai_messages = []
                 for msg in langchain_messages:
                     if isinstance(msg, SystemMessage):
-                        ollama_messages.append({'role': 'system', 'content': msg.content})
+                        openai_messages.append({'role': 'system', 'content': msg.content})
                     elif isinstance(msg, HumanMessage):
-                        # Handle multimodal content
+                        # Handle multimodal content (OpenAI format with image_url)
                         if isinstance(msg.content, list):
-                            # Combine text and images for Ollama format
-                            text_parts = []
-                            images = []
+                            content_parts = []
                             for item in msg.content:
                                 if isinstance(item, dict):
                                     if item.get('type') == 'text':
-                                        text_parts.append(item.get('text', ''))
+                                        content_parts.append({
+                                            'type': 'text',
+                                            'text': item.get('text', '')
+                                        })
                                     elif item.get('type') == 'image_url':
-                                        # Extract base64 data from data URL
+                                        # Keep OpenAI format: image_url with data URL
                                         image_url = item.get('image_url', '')
-                                        if image_url.startswith('data:'):
-                                            # Extract base64 part after the comma
-                                            base64_data = image_url.split(',', 1)[-1] if ',' in image_url else ''
-                                            if base64_data:
-                                                images.append(base64_data)
-                            ollama_messages.append({
+                                        if image_url:
+                                            content_parts.append({
+                                                'type': 'image_url',
+                                                'image_url': {'url': image_url}
+                                            })
+                            openai_messages.append({
                                 'role': 'user',
-                                'content': '\n'.join(text_parts),
-                                'images': images if images else None
+                                'content': content_parts if content_parts else ''
                             })
                         else:
-                            ollama_messages.append({'role': 'user', 'content': msg.content})
+                            openai_messages.append({'role': 'user', 'content': msg.content})
                     elif isinstance(msg, AIMessage):
-                        ollama_messages.append({'role': 'assistant', 'content': msg.content})
-
-                # Remove None images from messages
-                for msg in ollama_messages:
-                    if msg.get('images') is None:
-                        msg.pop('images', None)
+                        openai_messages.append({'role': 'assistant', 'content': msg.content})
 
                 # Track token usage
                 token_usage = {
@@ -1300,163 +1914,201 @@ def chat_stream():
                     'total_tokens': 0
                 }
 
-                # ═══════════════════════════════════════════════════════════════════
-                # vLLM BACKEND - High-performance inference with quantized models
-                # ═══════════════════════════════════════════════════════════════════
-                if inference_backend == 'vllm':
-                    print(f"[vLLM] Using vLLM backend with model: {vllm_model}")
-                    print(f"[vLLM] Server URL: {vllm_base_url}")
+                # Save the user's message before we begin streaming (if not already saved)
+                if conversation_id and last_user_message_content and user_message_id:
+                    import time
+                    try:
+                        # Standard ConversationDatabase doesn't usually auto-create conversations,
+                        # but we check if it exists just to be safe
+                        existing_conv = ConversationDatabase.get_conversation(conversation_id, current_user_id)
+                        if not existing_conv:
+                            ConversationDatabase.create_conversation(current_user_id, conversation_id, "New Chat")
+                        
+                        ConversationDatabase.save_message(
+                            conversation_id, user_message_id, 'user',
+                            last_user_message_content, int(time.time() * 1000)
+                        )
+                    except Exception as save_err:
+                        print(f"Warning: Failed to save user message in chat_stream: {save_err}")
 
-                    # For vLLM, skip system prompt to save context tokens
-                    # Only add context if RAG or search was used
-                    vllm_system_prompt = None
+                full_response = ""
+                thinking_response = ""
+                client_disconnected = False
+
+                # ═══════════════════════════════════════════════════════════════════
+                # LLMVERSE BACKEND - Primary inference with Qwen3-32B
+                # ═══════════════════════════════════════════════════════════════════
+                if not use_ollama_vision:
+                    print(f"[LLMVerse] Using LLMVerse API with model: {LLMVERSE_MODEL}")
+                    print(f"[LLMVerse] Server URL: {get_llmverse_base_url()}")
+
+                    # Build system prompt with context if available
+                    llmverse_system_prompt = None
                     if rag_context or search_context:
-                        vllm_system_prompt = ""
+                        llmverse_system_prompt = ""
                         if rag_context:
-                            vllm_system_prompt += f"Document context:\n{rag_context}\n\n"
+                            llmverse_system_prompt += f"Document context:\n{rag_context}\n\n"
                         if search_context:
-                            vllm_system_prompt += f"Web search results:\n{search_context}\n\n"
+                            llmverse_system_prompt += f"Web search results:\n{search_context}\n\n"
 
-                    # Stream from vLLM with reduced max_tokens
-                    # Track thinking state to filter <think>...</think> content
-                    vllm_in_thinking = False
-                    vllm_thinking_buffer = ""
-                    vllm_content_buffer = ""
-
-                    for chunk in vllm_chat_stream(
-                        messages=ollama_messages,
-                        model=vllm_model,
+                    # Stream from LLMVerse with thinking tokens support
+                    for chunk in llmverse_chat_stream(
+                        messages=openai_messages,
                         temperature=temperature,
-                        max_tokens=2048,
-                        system_prompt=vllm_system_prompt,
+                        max_tokens=DEFAULT_GENERATION_TOKENS,
+                        system_prompt=llmverse_system_prompt,
+                        enable_thinking=enable_reasoning if enable_reasoning is not None else True,
                     ):
                         if chunk.get('type') == 'content':
-                            text = chunk.get('content', '')
-
-                            # Process character by character to handle thinking tags
-                            for char in text:
-                                if vllm_in_thinking:
-                                    vllm_thinking_buffer += char
-                                    # Check for end of thinking
-                                    if vllm_thinking_buffer.endswith('</think>'):
-                                        # Send thinking content (without the closing tag)
-                                        thinking_content = vllm_thinking_buffer[:-8]
-                                        if thinking_content:
-                                            data = json.dumps({'thinking': thinking_content, 'done': False})
-                                            yield f"data: {data}\n\n"
-                                        vllm_thinking_buffer = ""
-                                        vllm_in_thinking = False
-                                else:
-                                    vllm_content_buffer += char
-                                    # Check for start of thinking
-                                    if vllm_content_buffer.endswith('<think>'):
-                                        # Send content before the thinking tag
-                                        content_before = vllm_content_buffer[:-7]
-                                        if content_before:
-                                            data = json.dumps({'content': content_before, 'done': False})
-                                            yield f"data: {data}\n\n"
-                                        vllm_content_buffer = ""
-                                        vllm_in_thinking = True
-                                    # Flush content buffer periodically (not waiting for tag)
-                                    elif len(vllm_content_buffer) > 50 and '<' not in vllm_content_buffer[-7:]:
-                                        data = json.dumps({'content': vllm_content_buffer, 'done': False})
+                            content = chunk.get('content', '')
+                            if content:
+                                full_response += content
+                                if not client_disconnected:
+                                    try:
+                                        data = json.dumps({'content': content, 'done': False})
                                         yield f"data: {data}\n\n"
-                                        vllm_content_buffer = ""
+                                    except GeneratorExit:
+                                        client_disconnected = True
+                                        print(f"Client disconnected. Continuing regular generation in background for {conversation_id}")
+
+                        elif chunk.get('type') == 'thinking':
+                            thinking = chunk.get('thinking', '')
+                            if thinking:
+                                thinking_response += thinking
+                                if not client_disconnected:
+                                    try:
+                                        data = json.dumps({'thinking': thinking, 'done': False})
+                                        yield f"data: {data}\n\n"
+                                    except GeneratorExit:
+                                        client_disconnected = True
 
                         elif chunk.get('type') == 'error':
-                            data = json.dumps({'error': chunk.get('error', 'Unknown vLLM error')})
-                            yield f"data: {data}\n\n"
+                            error_msg = chunk.get('error', 'Unknown LLMVerse error')
+                            if not client_disconnected:
+                                yield f"data: {json.dumps({'error': error_msg})}\n\n"
                             return
+
+                        elif chunk.get('type') == 'usage':
+                            token_usage['prompt_tokens'] = chunk.get('prompt_tokens', 0)
+                            token_usage['completion_tokens'] = chunk.get('completion_tokens', 0)
+                            token_usage['total_tokens'] = chunk.get('total_tokens', 0)
+
                         elif chunk.get('type') == 'done':
-                            # Flush any remaining content buffer
-                            if vllm_content_buffer:
-                                data = json.dumps({'content': vllm_content_buffer, 'done': False})
-                                yield f"data: {data}\n\n"
+                            pass  # Will send completion signal below
 
                     # If web search was used, append sources at the end
                     if search_context and search_results.get('success'):
                         sources_text = "\n\n---\n**Sources:**\n"
                         for idx, result in enumerate(search_results.get('results', []), 1):
                             sources_text += f"{idx}. [{result['title']}]({result['url']})\n"
-                        data = json.dumps({'content': sources_text, 'done': False})
-                        yield f"data: {data}\n\n"
-
-                    # Send completion signal
-                    yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
-                    yield "data: [DONE]\n\n"
-                    return
+                        
+                        if not client_disconnected:
+                            try:
+                                yield f"data: {json.dumps({'content': sources_text, 'done': False})}\n\n"
+                            except GeneratorExit:
+                                client_disconnected = True
+                        
+                        full_response += sources_text
 
                 # ═══════════════════════════════════════════════════════════════════
-                # OLLAMA BACKEND - Default local LLM server
+                # OLLAMA VISION BACKEND - For image processing (172.21.29.3)
                 # ═══════════════════════════════════════════════════════════════════
-                # Create Ollama client and stream
-                client = ollama.Client(host=DEFAULT_BASE_URL)
+                else:
+                    print(f"[Vision] Using Ollama Vision with model: {vision_model}")
 
-                # Stream the response using raw Ollama client
-                stream = client.chat(
-                    model=model,
-                    messages=ollama_messages,
-                    stream=True,
-                    options={
-                        'temperature': temperature,
-                        'num_ctx': DEFAULT_CONTEXT_LENGTH,
-                    }
-                )
+                    for chunk in ollama_vision_chat_stream(
+                        messages=openai_messages,
+                        model=vision_model,
+                        temperature=temperature,
+                        max_tokens=DEFAULT_GENERATION_TOKENS,
+                        enable_thinking=True,  # Always enable thinking for vision
+                    ):
+                        if chunk.get('type') == 'content':
+                            content = chunk.get('content', '')
+                            if content:
+                                full_response += content
+                                if not client_disconnected:
+                                    try:
+                                        yield f"data: {json.dumps({'content': content, 'done': False})}\n\n"
+                                    except GeneratorExit:
+                                        client_disconnected = True
+                        elif chunk.get('type') == 'thinking':
+                            thinking = chunk.get('thinking', '')
+                            if thinking:
+                                thinking_response += thinking
+                                if not client_disconnected:
+                                    try:
+                                        yield f"data: {json.dumps({'thinking': thinking, 'done': False})}\n\n"
+                                    except GeneratorExit:
+                                        client_disconnected = True
+                        elif chunk.get('type') == 'error':
+                            error_msg = chunk.get('error', 'Unknown error')
+                            if not client_disconnected:
+                                yield f"data: {json.dumps({'error': error_msg})}\n\n"
+                            return
+                        elif chunk.get('type') == 'done':
+                            pass
 
-                for chunk in stream:
-                    # Check for thinking/reasoning content (some models support this)
-                    if 'message' in chunk:
-                        message = chunk['message']
+                    # If web search was used, append sources at the end
+                    if search_context and search_results.get('success'):
+                        sources_text = "\n\n---\n**Sources:**\n"
+                        for idx, result in enumerate(search_results.get('results', []), 1):
+                            sources_text += f"{idx}. [{result['title']}]({result['url']})\n"
 
-                        # Check for reasoning in the message
-                        if 'thinking' in message or 'reasoning' in message:
-                            thinking_content = message.get('thinking') or message.get('reasoning')
-                            if thinking_content:
-                                data = json.dumps({'thinking': thinking_content, 'done': False})
-                                yield f"data: {data}\n\n"
+                        if not client_disconnected:
+                            try:
+                                yield f"data: {json.dumps({'content': sources_text, 'done': False})}\n\n"
+                            except GeneratorExit:
+                                client_disconnected = True
+                        
+                        full_response += sources_text
 
-                        # Send regular content
-                        content = message.get('content', '')
-                        if content:
-                            data = json.dumps({'content': content, 'done': False})
-                            yield f"data: {data}\n\n"
-
-                    # Capture token usage from the final chunk
-                    if chunk.get('done', False):
-                        # Ollama sends token counts in the final chunk
-                        token_usage['prompt_tokens'] = chunk.get('prompt_eval_count', 0)
-                        token_usage['completion_tokens'] = chunk.get('eval_count', 0)
-                        token_usage['total_tokens'] = token_usage['prompt_tokens'] + token_usage['completion_tokens']
-
-                # If web search was used, append sources at the end
-                if search_context and search_results.get('success'):
-                    sources_text = "\n\n---\n**Sources:**\n"
-                    for idx, result in enumerate(search_results.get('results', []), 1):
-                        sources_text += f"{idx}. [{result['title']}]({result['url']})\n"
-
-                    # Send sources as final content
-                    data = json.dumps({'content': sources_text, 'done': False})
-                    yield f"data: {data}\n\n"
+                # Save assistant message if conversation exists and we have a response
+                if conversation_id and full_response:
+                    import uuid
+                    import time
+                    # Use provided assistant message ID or generate a new one
+                    assistant_msg_id = assistant_message_id if assistant_message_id else str(uuid.uuid4())
+                    timestamp = int(time.time() * 1000)
+                    try:
+                        ConversationDatabase.save_message(
+                            conversation_id, assistant_msg_id, 'assistant',
+                            full_response, timestamp, 
+                            thinking=thinking_response if thinking_response else None,
+                            prompt_tokens=token_usage.get('prompt_tokens'),
+                            completion_tokens=token_usage.get('completion_tokens'),
+                            total_tokens=token_usage.get('total_tokens')
+                        )
+                    except Exception as save_err:
+                        print(f"Error saving regular assistant message: {save_err}")
 
                 # Send token usage before completion signal
-                if token_usage['total_tokens'] > 0:
-                    usage_data = json.dumps({'tokenUsage': token_usage, 'done': False})
-                    yield f"data: {usage_data}\n\n"
+                if not client_disconnected and token_usage['total_tokens'] > 0:
+                    try:
+                        usage_data = json.dumps({'tokenUsage': token_usage, 'done': False})
+                        yield f"data: {usage_data}\n\n"
+                    except GeneratorExit:
+                        client_disconnected = True
 
-                    # Save token usage to user's cumulative total
-                    if current_user_id:
-                        try:
-                            UserDatabase.update_token_usage(
-                                current_user_id,
-                                token_usage['prompt_tokens'],
-                                token_usage['completion_tokens']
-                            )
-                        except Exception as token_err:
-                            print(f"Warning: Failed to save token usage: {token_err}")
+                # Save token usage to user's cumulative total
+                if current_user_id and token_usage['total_tokens'] > 0:
+                    try:
+                        UserDatabase.update_token_usage(
+                            current_user_id,
+                            token_usage['prompt_tokens'],
+                            token_usage['completion_tokens']
+                        )
+                    except Exception as token_err:
+                        print(f"Warning: Failed to save token usage: {token_err}")
 
                 # Send completion signal
-                yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
-                yield "data: [DONE]\n\n"
+                if not client_disconnected:
+                    try:
+                        yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
+                        yield "data: [DONE]\n\n"
+                    except GeneratorExit:
+                        pass
+
 
             except Exception as e:
                 print(f"ERROR in generate: {str(e)}")
@@ -1590,50 +2242,74 @@ def update_conversation(conversation_id):
 @app.route('/api/conversations/generate-title', methods=['POST'])
 @require_auth
 def generate_conversation_title():
-    """Generate a concise conversation title using AI."""
+    """Generate a concise conversation title using qwen3:0.6b via Ollama."""
     try:
         data = request.json
         message = data.get('message', '')
-        model = data.get('model', DEFAULT_MODEL)
 
         if not message:
             return jsonify({"error": "Message is required"}), 400
 
-        # Create a prompt for generating a concise title
-        prompt = f"""Generate a very short, concise title (maximum 4-5 words) for a conversation that starts with this user message. The title should summarize the main topic or question. Do not use quotes or punctuation in the title. Just respond with the title text only.
+        # Use 32B model for high-quality creative summaries
+        system_prompt = (
+            "You are a professional editor. Summarize the user message into a creative, brief, title-cased summary (3-5 words). "
+            "Do not repeat the input exactly. Return ONLY the title."
+        )
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Message to summarize: \"{message[:500]}\""}
+        ]
 
-User message: {message}
-
-Title:"""
-
-        # Use ChatOllama to generate the title
-        llm = ChatOllama(
-            model=model,
-            base_url=DEFAULT_BASE_URL,
-            temperature=0.3,  # Lower temperature for more focused responses
-            num_ctx=DEFAULT_CONTEXT_LENGTH,  # Ensure consistent context handling
+        result = llmverse_chat(
+            messages=messages,
+            temperature=0.4,
+            max_tokens=25,
+            enable_thinking=False
         )
 
-        response = llm.invoke([HumanMessage(content=prompt)])
+        if result.get('success'):
+            # Clean up the generated title
+            title = result.get('content', '').strip()
 
-        # Clean up the generated title
-        title = response.content.strip()
+            # Remove quotes if present
+            title = title.strip('"\'')
+            # Clean up the output - remove "Title:" prefix if model included it
+            if title.lower().startswith("title:"):
+                title = title[6:].strip()
 
-        # Remove quotes if present
-        title = title.strip('"\'')
+            # Remove <think> tags
+            import re
+            title = re.sub(r'<think>.*?</think>', '', title, flags=re.DOTALL).strip()
 
-        # Limit to 50 characters max
-        if len(title) > 50:
-            title = title[:50].strip() + '...'
+            # More aggressive echo check
+            words_in_msg = set(re.findall(r'\w+', message.lower()))
+            words_in_title = set(re.findall(r'\w+', title.lower()))
+            overlap = words_in_title.intersection(words_in_msg)
+            is_echo = len(overlap) > (len(words_in_title) * 0.7) or title.lower() in message.lower()
+            
+            if is_echo or not title:
+                # Use a better forced summary if LLM failed to rephrase
+                keywords = [w for w in message.split() if len(w) > 3][:3]
+                if keywords:
+                    title = " ".join(keywords)
+                else:
+                    title = message[:30].strip()
+            
+            # Final title casing
+            title = title.title()
 
-        # Fallback to truncated message if title is empty
-        if not title:
-            title = message[:50] + ('...' if len(message) > 50 else '')
+            # Limit to 50 characters max
+            if len(title) > 50:
+                title = title[:50].strip() + '...'
 
-        return jsonify({
-            "success": True,
-            "title": title
-        })
+            return jsonify({
+                "success": True,
+                "title": title
+            })
+        else:
+            # Ollama failed, use fallback
+            raise Exception(result.get('error', 'Ollama request failed'))
 
     except Exception as e:
         print(f"Error generating conversation title: {str(e)}")
@@ -1723,6 +2399,7 @@ def revoke_share(conversation_id):
 def get_shared_conversation(share_token):
     """Get a shared conversation by its share token. No authentication required."""
     try:
+        # The database method now handles both regular and Mini Verse shared conversations
         conversation = SharedConversationDatabase.get_shared_conversation(share_token)
 
         if not conversation:
@@ -1733,11 +2410,10 @@ def get_shared_conversation(share_token):
             "conversation": conversation
         })
     except Exception as e:
-        print(f"Error getting shared conversation: {str(e)}")
+        print(f"Error in get_shared_conversation: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
-
 
 @app.route('/api/conversations/<conversation_id>/messages', methods=['POST'])
 @require_auth
@@ -2024,7 +2700,7 @@ def upload_user_file():
                 # Convert image to base64
                 image_base64 = base64.b64encode(file_content).decode('utf-8')
 
-                # Generate description using gemma3:4b
+                # Generate description using configured vision model (qwen3-vl:32b or 4b)
                 print(f"Generating description for uploaded image: {file.filename}")
                 image_description = PDFImageProcessor.generate_image_description(image_base64)
                 print(f"Generated description: {image_description}")
@@ -2189,9 +2865,13 @@ def delete_rag_document(doc_id):
     try:
         user = get_current_user()
 
-        # Delete from vector store
+        # Get document info from database to get conversation_id
+        doc_info = RAGDatabase.get_rag_document(doc_id)
+        conversation_id = doc_info.get('conversation_id') if doc_info else None
+
+        # Delete from vector store (requires user_id and conversation_id for collection lookup)
         rag_service = get_rag_service()
-        rag_service.delete_document(doc_id)
+        rag_service.delete_document(doc_id, user_id=user['id'], conversation_id=conversation_id)
 
         # Delete from database
         RAGDatabase.delete_rag_document(doc_id, user['id'])
@@ -2242,8 +2922,12 @@ def summarize_document():
         # Initialize the LLM
         llm = ChatOllama(
             model=model,
-            base_url="http://localhost:11434",
+            base_url=DEFAULT_BASE_URL,
             temperature=0.3,
+            client_kwargs={
+                "headers": get_ollama_request_headers(),
+                "verify": get_ollama_verify_ssl()
+            }
         )
 
         # For very long documents, use map-reduce
@@ -2367,8 +3051,12 @@ def summarize_document_stream():
 
                 llm = ChatOllama(
                     model=model,
-                    base_url="http://localhost:11434",
+                    base_url=DEFAULT_BASE_URL,
                     temperature=0.3,
+                    client_kwargs={
+                        "headers": get_ollama_request_headers(),
+                        "verify": get_ollama_verify_ssl()
+                    }
                 )
 
                 STUFF_THRESHOLD = 8000
@@ -2459,13 +3147,21 @@ def download_generated_file(file_id):
         file_info = DocumentGenerator.get_file(file_id)
 
         if not file_info:
-            return jsonify({"error": "File not found or has expired"}), 404
+            return jsonify({
+                "error": "File not found or has expired. Please generate it again.",
+                "expired": True,
+                "file_id": file_id
+            }), 404
 
         file_path = file_info.get('path')
         filename = file_info.get('filename')
 
         if not file_path or not os.path.exists(file_path):
-            return jsonify({"error": "File not found on server"}), 404
+            return jsonify({
+                "error": "File not found on server. It may have been deleted.",
+                "expired": False,
+                "file_id": file_id
+            }), 404
 
         # Determine MIME type
         format = file_info.get('format', 'txt')
@@ -2473,7 +3169,8 @@ def download_generated_file(file_id):
             'pdf': 'application/pdf',
             'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'doc': 'application/msword',
-            'txt': 'text/plain'
+            'txt': 'text/plain',
+            'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         }
         mimetype = mime_types.get(format, 'application/octet-stream')
 
@@ -2488,7 +3185,11 @@ def download_generated_file(file_id):
         print(f"Error downloading file: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        return jsonify({
+            "error": f"Error downloading file: {str(e)}",
+            "expired": False,
+            "file_id": file_id
+        }), 500
 
 
 @app.route('/api/generate-document', methods=['POST'])
@@ -2595,10 +3296,15 @@ def get_miniverses():
         miniverses = MiniVerseDatabase.get_user_mini_verses(user['id'])
 
         # Add document count and stats for each mini verse
+        # Use database counts for accuracy (owner_id is the user_id from the miniverse)
         rag_service = get_miniverse_rag_service()
         for mv in miniverses:
+            owner_id = mv.get('user_id', user['id'])
+            documents = MiniVerseDatabase.get_mini_verse_documents(mv['id'], owner_id)
+            urls = MiniVerseDatabase.get_mini_verse_urls(mv['id'], owner_id)
             stats = rag_service.get_collection_stats(mv['id'])
-            mv['document_count'] = stats['document_count']
+            # Count both documents and URLs as "docs" for display
+            mv['document_count'] = len(documents) + len(urls)
             mv['chunk_count'] = stats['chunk_count']
 
         return jsonify({"success": True, "miniverses": miniverses})
@@ -2623,6 +3329,7 @@ def create_miniverse():
         color = data.get('color', '#10a37f')
         enable_web_search = data.get('enable_web_search', False)
         enable_agentic = data.get('enable_agentic', False)
+        is_draft = data.get('is_draft', False)
 
         if not name or not domain:
             return jsonify({"error": "Name and domain are required"}), 400
@@ -2633,7 +3340,7 @@ def create_miniverse():
         success = MiniVerseDatabase.create_mini_verse(
             miniverse_id, user['id'], name, domain,
             description, system_prompt, icon, color,
-            enable_web_search, enable_agentic
+            enable_web_search, enable_agentic, is_draft=is_draft
         )
 
         if success:
@@ -2660,12 +3367,15 @@ def get_miniverse(miniverse_id):
         if not miniverse:
             return jsonify({"error": "Mini Verse not found"}), 404
 
-        # Get documents, URLs, and stats
-        documents = MiniVerseDatabase.get_mini_verse_documents(miniverse_id, user['id'])
-        urls = MiniVerseDatabase.get_mini_verse_urls(miniverse_id, user['id'])
+        # Get documents, URLs, and stats using the owner's user_id (for shared miniverses)
+        owner_id = miniverse.get('user_id', user['id'])
+        documents = MiniVerseDatabase.get_mini_verse_documents(miniverse_id, owner_id)
+        urls = MiniVerseDatabase.get_mini_verse_urls(miniverse_id, owner_id)
         rag_service = get_miniverse_rag_service()
         stats = rag_service.get_collection_stats(miniverse_id)
 
+        # Also update document_count to use database count for accuracy
+        miniverse['document_count'] = len(documents) + len(urls)
         miniverse['documents'] = documents
         miniverse['urls'] = urls
         miniverse['stats'] = stats
@@ -2694,7 +3404,8 @@ def update_miniverse(miniverse_id):
             color=data.get('color'),
             enable_web_search=data.get('enable_web_search'),
             enable_agentic=data.get('enable_agentic'),
-            is_shared=data.get('is_shared')
+            is_shared=data.get('is_shared'),
+            is_draft=data.get('is_draft')
         )
 
         if success:
@@ -2713,20 +3424,61 @@ def toggle_miniverse_share(miniverse_id):
     try:
         user = get_current_user()
         data = request.json
-        is_shared = data.get('is_shared', False)
+        
+        # New mode-based sharing: "all", "selected", "private"
+        # Backward compatibility: handle 'is_shared' boolean
+        is_shared_bool = data.get('is_shared')
+        share_mode = data.get('share_mode')
+        user_ids = data.get('user_ids', [])
 
+        if share_mode is None and is_shared_bool is not None:
+            share_mode = "all" if is_shared_bool else "private"
+
+        is_shared = (share_mode == "all")
+
+        # 1. Update the is_shared flag on the mini_verse itself
         success = MiniVerseDatabase.update_mini_verse(
             miniverse_id, user['id'],
             is_shared=is_shared
         )
 
-        if success:
-            status = "shared with all users" if is_shared else "made private"
-            return jsonify({"success": True, "message": f"Mini Verse {status}", "is_shared": is_shared})
-        else:
+        if not success:
             return jsonify({"error": "Failed to update sharing. You must be the owner."}), 403
+
+        # 2. Update explicit user shares
+        if share_mode == "selected":
+            MiniVerseDatabase.update_mini_verse_shares(miniverse_id, user['id'], user_ids)
+        else:
+            # If changed to 'all' or 'private', we should probably clear explicit shares
+            # but maybe it's better to keep them in case they toggle back?
+            # For simplicity and correctness, let's clear them if mode is not 'selected'.
+            MiniVerseDatabase.update_mini_verse_shares(miniverse_id, user['id'], [])
+
+        status = f"shared in mode: {share_mode}"
+        return jsonify({
+            "success": True, 
+            "message": f"Mini Verse {status}", 
+            "is_shared": is_shared,
+            "share_mode": share_mode
+        })
     except Exception as e:
         print(f"Error toggling Mini Verse share: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/miniverses/<miniverse_id>/shared-users', methods=['GET'])
+@require_auth
+def get_miniverse_shared_users(miniverse_id):
+    """Get the list of users a Mini Verse is explicitly shared with."""
+    try:
+        user = get_current_user()
+        shared_users = MiniVerseDatabase.get_mini_verse_shared_users(miniverse_id, user['id'])
+        return jsonify({
+            "success": True,
+            "shared_users": shared_users
+        })
+    except Exception as e:
+        print(f"Error getting Mini Verse shared users: {str(e)}")
         return jsonify({"error": str(e)}), 500
 
 
@@ -2896,10 +3648,17 @@ def delete_miniverse_document(miniverse_id, doc_id):
 @app.route('/api/miniverses/<miniverse_id>/urls', methods=['GET'])
 @require_auth
 def get_miniverse_urls(miniverse_id):
-    """Get all URLs in a Mini Verse."""
+    """Get all URLs in a Mini Verse (supports shared Mini Verses)."""
     try:
         user = get_current_user()
-        urls = MiniVerseDatabase.get_mini_verse_urls(miniverse_id, user['id'])
+        # Get the Mini Verse to find the owner (for shared Mini Verses)
+        miniverse = MiniVerseDatabase.get_mini_verse(miniverse_id, user['id'])
+        if not miniverse:
+            return jsonify({"error": "Mini Verse not found or not accessible"}), 404
+
+        # Use owner's user_id for fetching URLs (important for shared Mini Verses)
+        owner_id = miniverse.get('user_id', user['id'])
+        urls = MiniVerseDatabase.get_mini_verse_urls(miniverse_id, owner_id)
         return jsonify({"success": True, "urls": urls})
     except Exception as e:
         print(f"Error getting Mini Verse URLs: {str(e)}")
@@ -2917,6 +3676,10 @@ def add_miniverse_url(miniverse_id):
 
         if not url:
             return jsonify({"error": "URL is required"}), 400
+
+        # Normalize URL: add https:// if scheme is missing
+        if url and not (url.startswith('http://') or url.startswith('https://')):
+            url = 'https://' + url
 
         # Validate URL format
         from urllib.parse import urlparse
@@ -2964,7 +3727,7 @@ def add_miniverse_url(miniverse_id):
                 status="error",
                 error_message=result.get("error"),
             )
-            return jsonify({"error": result.get("error")}), 500
+            return jsonify({"error": result.get("error")}), 400
 
     except Exception as e:
         print(f"Error adding URL to Mini Verse: {str(e)}")
@@ -3070,6 +3833,15 @@ def create_miniverse_conversation(miniverse_id):
         conversation_id = data.get('id', str(uuid.uuid4()))
         title = data.get('title', 'New Chat')
 
+        # Check if conversation already exists
+        existing = MiniVerseDatabase.get_conversation(conversation_id, user['id'])
+        if existing:
+            return jsonify({
+                "success": True,
+                "conversation_id": conversation_id,
+                "already_exists": True
+            })
+
         success = MiniVerseDatabase.create_conversation(
             conversation_id, miniverse_id, user['id'], title
         )
@@ -3085,7 +3857,40 @@ def create_miniverse_conversation(miniverse_id):
     except Exception as e:
         print(f"Error creating Mini Verse conversation: {str(e)}")
         return jsonify({"error": str(e)}), 500
+@app.route('/api/miniverses/<miniverse_id>/conversations/<conversation_id>', methods=['DELETE'])
+@require_auth
+def delete_miniverse_conversation(miniverse_id, conversation_id):
+    """Delete a Mini Verse conversation."""
+    try:
+        user = get_current_user()
+        success = MiniVerseDatabase.delete_conversation(conversation_id, user['id'])
+        if success:
+            return jsonify({"success": True})
+        else:
+            return jsonify({"error": "Failed to delete conversation or not found"}), 404
+    except Exception as e:
+        print(f"Error deleting Mini Verse conversation: {str(e)}")
+        return jsonify({"error": str(e)}), 500
 
+
+@app.route('/api/miniverses/<miniverse_id>/conversations/<conversation_id>/share', methods=['POST'])
+@require_auth
+def share_miniverse_conversation(miniverse_id, conversation_id):
+    """Create a share link for a Mini Verse conversation."""
+    try:
+        user = get_current_user()
+        share_token = MiniVerseDatabase.share_conversation(conversation_id, user['id'])
+        if share_token:
+            return jsonify({
+                "success": True,
+                "shareToken": share_token,
+                "shareUrl": f"/shared/{share_token}"
+            })
+        else:
+            return jsonify({"error": "Failed to share conversation or not found"}), 404
+    except Exception as e:
+        print(f"Error sharing Mini Verse conversation: {str(e)}")
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/miniverses/<miniverse_id>/conversations/<conversation_id>/messages', methods=['GET'])
 @require_auth
@@ -3141,20 +3946,22 @@ Available knowledge context:
 Respond ONLY with the enhanced prompt, nothing else. Do not include any explanation or preamble."""
 
         # Use LLM to enhance the prompt
-        model = data.get('model', DEFAULT_MODEL)
-        llm = ChatOllama(
-            model=model,
-            base_url=DEFAULT_BASE_URL,
-            temperature=0.7,
-        )
-
+        # Use LLMVerse for inference (VM .3)
         messages = [
-            SystemMessage(content=enhancement_system),
-            HumanMessage(content=f"Enhance this prompt for the {domain} domain:\n\n{prompt}")
+            {"role": "user", "content": f"Enhance this prompt for the {domain} domain:\n\n{prompt}"}
         ]
 
-        response = llm.invoke(messages)
-        enhanced_prompt = response.content.strip()
+        result = llmverse_chat(
+            messages=messages,
+            system_prompt=enhancement_system,
+            temperature=0.7,
+            enable_thinking=False
+        )
+
+        if not result.get('success'):
+            raise Exception(result.get('error', 'LLMVerse request failed'))
+
+        enhanced_prompt = result.get('content', '').strip()
 
         return jsonify({
             "success": True,
@@ -3172,13 +3979,20 @@ Respond ONLY with the enhanced prompt, nothing else. Do not include any explanat
 @app.route('/api/miniverses/<miniverse_id>/chat/stream', methods=['POST'])
 @require_auth
 def miniverse_chat_stream(miniverse_id):
-    """Handle streaming chat for Mini Verse with RAG context and optional web search."""
+    """Handle streaming chat for Mini Verse with RAG context and optional web search.
+
+    Mini Verses use a dedicated inference model (qwen3:32b by default) via Ollama,
+    separate from the main chat inference backend configuration.
+    """
     try:
         user = get_current_user()
         data = request.json
 
         messages = data.get('messages', [])
-        model = data.get('model', DEFAULT_MODEL)
+        # Mini Verses ALWAYS use the dedicated Ollama model (configured via MINIVERSE_INFERENCE_MODEL)
+        # This defaults to qwen3:32b for all Mini Verse chat conversations
+        # The frontend model selection is ignored to ensure consistent behavior across all Mini Verses
+        model = get_miniverse_inference_model()
         temperature = data.get('temperature', 0.3)
         conversation_id = data.get('conversationId')
         use_rag = data.get('useRag', True)
@@ -3209,29 +4023,43 @@ def miniverse_chat_stream(miniverse_id):
                 miniverse_id, last_user_msg, user['id']
             )
 
-        # Perform web search if enabled
+        # Perform web search with RAG if enabled
         web_search_context = ""
         search_results = None
         if enable_web_search and last_user_msg:
-            print(f"=== MINI VERSE WEB SEARCH ===")
+            print(f"=== MINI VERSE WEB SEARCH WITH RAG ===")
             print(f"Search query: {last_user_msg}")
-            search_results = WebSearchTool.search(
-                query=last_user_msg,
-                max_results=5,
-                timelimit='m'
-            )
-            if search_results.get('success'):
-                web_search_context = WebSearchTool.format_search_results_for_context(search_results)
-                print(f"Found {search_results.get('count', 0)} search results")
+            try:
+                rag_search_data = WebSearchRAG.search_with_rag(
+                    query=last_user_msg,
+                    max_results=5,
+                    top_k=5,
+                    timelimit='m'
+                )
+                if rag_search_data.get('success'):
+                    web_search_context = WebSearchRAG.format_rag_results_for_context(rag_search_data)
+                    method = rag_search_data.get('method', 'rag')
+                    chunks_count = len(rag_search_data.get('chunks', []))
+                    sources_count = len(rag_search_data.get('sources', []))
+                    print(f"[WebSearchRAG] Method: {method}, {chunks_count} chunks from {sources_count} sources")
+
+                    # Build search results for sources display
+                    search_results = {
+                        'success': True,
+                        'results': [
+                            {'title': s.get('title', ''), 'url': s.get('url', '')}
+                            for s in rag_search_data.get('sources', [])
+                        ],
+                        'count': sources_count
+                    }
+            except Exception as ws_err:
+                print(f"Mini Verse web search RAG error: {ws_err}")
 
         # Build system message with Mini Verse context
-        domain = miniverse.get('domain', 'general')
-        mv_name = miniverse.get('name', 'Mini Verse')
         custom_system = miniverse.get('system_prompt', '')
 
-        system_content = f"""You are an AI assistant specialized in {domain}. You are part of "{mv_name}".
-
-{custom_system if custom_system else f'Help the user with {domain}-related questions and tasks.'}"""
+        # Pass the system prompt directly as configured in the frontend
+        system_content = custom_system if custom_system else "Vous êtes un assistant IA utile."
 
         if rag_context:
             system_content += f"\n\n{rag_context}\n\nWhen referencing information from the knowledge base, cite the source document when available."
@@ -3250,9 +4078,29 @@ def miniverse_chat_stream(miniverse_id):
             elif role == 'assistant':
                 lc_messages.append(AIMessage(content=content))
 
+        user_message_id = data.get('userMessageId')
+        assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID to prevent duplicates
+
+
         # Create streaming response
         def generate():
             nonlocal search_results
+            
+            # Save the user's message before we begin streaming the AI response
+            if conversation_id and last_user_msg and user_message_id:
+                import time
+                try:
+                    existing_conv = MiniVerseDatabase.get_conversation(conversation_id, user['id'])
+                    if not existing_conv:
+                        MiniVerseDatabase.create_conversation(conversation_id, miniverse_id, user['id'], "New Chat")
+                        
+                    MiniVerseDatabase.save_message(
+                        conversation_id, user_message_id, 'user',
+                        last_user_msg, int(time.time() * 1000)
+                    )
+                except Exception as save_err:
+                    print(f"Warning: Failed to save user message: {save_err}")
+            
             try:
                 # Send search results first if web search was performed
                 if search_results and search_results.get('success'):
@@ -3262,41 +4110,129 @@ def miniverse_chat_stream(miniverse_id):
                     })
                     yield f"data: {search_event}\n\n"
 
-                llm = ChatOllama(
-                    model=model,
-                    base_url=DEFAULT_BASE_URL,
-                    temperature=temperature,
-                    streaming=True,
-                )
+                # Track token usage
+                token_usage = {
+                    'prompt_tokens': 0,
+                    'completion_tokens': 0,
+                    'total_tokens': 0
+                }
+
+                # Convert LangChain messages to Ollama format
+                # Convert LangChain messages to simple format for LLMVerse
+                llmverse_messages = []
+                for lc_msg in lc_messages:
+                    if not isinstance(lc_msg, SystemMessage): # Skip system message as we pass it separately
+                        llmverse_messages.append({'role': 'user' if isinstance(lc_msg, HumanMessage) else 'assistant', 'content': lc_msg.content})
 
                 full_response = ""
-                for chunk in llm.stream(lc_messages):
-                    if hasattr(chunk, 'content') and chunk.content:
-                        full_response += chunk.content
-                        yield f"data: {json.dumps({'content': chunk.content, 'done': False})}\n\n"
+                thinking_response = ""
+                client_disconnected = False
+                try:
+                    for chunk in llmverse_chat_stream(
+                        messages=llmverse_messages,
+                        temperature=temperature,
+                        max_tokens=DEFAULT_GENERATION_TOKENS,
+                        system_prompt=system_content,
+                        enable_thinking=True,
+                    ):
+                        if chunk.get('type') == 'content':
+                            content = chunk.get('content', '')
+                            if content:
+                                full_response += content
+                                if not client_disconnected:
+                                    try:
+                                        yield f"data: {json.dumps({'content': content, 'done': False})}\n\n"
+                                    except GeneratorExit:
+                                        client_disconnected = True
+                                        print(f"Mini Verse: Client disconnected. Continuing generation in background for conversation {conversation_id}")
+                        elif chunk.get('type') == 'thinking':
+                            thinking = chunk.get('thinking', '')
+                            if thinking:
+                                thinking_response += thinking
+                                if not client_disconnected:
+                                    try:
+                                        yield f"data: {json.dumps({'thinking': thinking, 'done': False})}\n\n"
+                                    except GeneratorExit:
+                                        client_disconnected = True
+                                        print(f"Mini Verse: Client disconnected (thinking). Continuing generation in background for conversation {conversation_id}")
+                        elif chunk.get('type') == 'error':
+                            error_msg = chunk.get('error', 'Unknown error')
+                            if not client_disconnected:
+                                yield f"data: {json.dumps({'error': error_msg})}\n\n"
+                            return
+                        elif chunk.get('type') == 'usage':
+                            token_usage['prompt_tokens'] = chunk.get('prompt_tokens', 0)
+                            token_usage['completion_tokens'] = chunk.get('completion_tokens', 0)
+                            token_usage['total_tokens'] = chunk.get('total_tokens', 0)
+                        elif chunk.get('type') == 'done':
+                            pass
 
-                # Append sources if web search was used
-                if search_results and search_results.get('success'):
-                    sources_text = "\n\n---\n**Sources:**\n"
-                    for idx, result in enumerate(search_results.get('results', []), 1):
-                        sources_text += f"{idx}. [{result['title']}]({result['url']})\n"
-                    yield f"data: {json.dumps({'content': sources_text, 'done': False})}\n\n"
-                    full_response += sources_text
+                    # Append sources if web search was used
+                    if search_results and search_results.get('success'):
+                        sources_text = "\n\n---\n**Sources:**\n"
+                        for idx, result in enumerate(search_results.get('results', []), 1):
+                            sources_text += f"{idx}. [{result['title']}]({result['url']})\n"
+                        
+                        if not client_disconnected:
+                            try:
+                                yield f"data: {json.dumps({'content': sources_text, 'done': False})}\n\n"
+                            except GeneratorExit:
+                                client_disconnected = True
 
-                # Save assistant message if conversation exists
-                if conversation_id:
-                    import uuid
-                    msg_id = str(uuid.uuid4())
-                    timestamp = int(__import__('time').time() * 1000)
-                    MiniVerseDatabase.save_message(
-                        conversation_id, msg_id, 'assistant',
-                        full_response, timestamp
-                    )
+                        full_response += sources_text
 
-                yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
+                finally:
+                    # Save assistant message if conversation exists and we have some response
+                    if conversation_id and full_response:
+                        import uuid
+                        import time
+                        # Use provided assistant message ID or generate a new one
+                        msg_id = assistant_message_id if assistant_message_id else str(uuid.uuid4())
+                        timestamp = int(time.time() * 1000)
+                        try:
+                            MiniVerseDatabase.save_message(
+                                conversation_id, msg_id, 'assistant',
+                                full_response, timestamp,
+                                thinking=thinking_response if thinking_response else None,
+                                prompt_tokens=token_usage.get('prompt_tokens'),
+                                completion_tokens=token_usage.get('completion_tokens'),
+                                total_tokens=token_usage.get('total_tokens')
+                            )
+                            if client_disconnected:
+                                print(f"Mini Verse: Successfully saved background generation for {conversation_id} ({len(full_response)} chars)")
+                        except Exception as save_err:
+                            print(f"Error saving Mini Verse assistant message: {save_err}")
+
+                # Send token usage before completion signal (only if still connected)
+                if not client_disconnected and token_usage['total_tokens'] > 0:
+                    try:
+                        usage_data = json.dumps({'tokenUsage': token_usage, 'done': False})
+                        yield f"data: {usage_data}\n\n"
+                    except GeneratorExit:
+                        client_disconnected = True
+
+                # Save token usage to user's cumulative total (always do this)
+                if token_usage['total_tokens'] > 0:
+                    try:
+                        UserDatabase.update_token_usage(
+                            user['id'],
+                            token_usage['prompt_tokens'],
+                            token_usage['completion_tokens']
+                        )
+                    except Exception as token_err:
+                        print(f"Warning: Failed to save Mini Verse token usage: {token_err}")
+
+                if not client_disconnected:
+                    try:
+                        yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
+                    except GeneratorExit:
+                        pass
+
 
             except Exception as e:
                 print(f"Streaming error: {str(e)}")
+                import traceback
+                traceback.print_exc()
                 yield f"data: {json.dumps({'error': str(e), 'done': True})}\n\n"
 
         return Response(
@@ -3320,6 +4256,7 @@ def test_miniverse_config():
     """
     Test a Mini Verse configuration before saving.
     Allows users to preview how their setup will respond.
+    Uses actual RAG context if miniverse_id is provided.
     """
     try:
         user = get_current_user()
@@ -3330,24 +4267,53 @@ def test_miniverse_config():
         domain = data.get('domain', 'custom')
         name = data.get('name', 'Test Mini Verse')
         enable_web_search = data.get('enable_web_search', False)
+        miniverse_id = data.get('miniverse_id')  # Optional: use actual RAG context
+        # Mini Verses ALWAYS use the dedicated Ollama model (qwen3:32b by default)
+        # Frontend model selection is ignored for consistency
+        model = get_miniverse_inference_model()
 
         # Optional: test with uploaded document content or URL content
         test_content = data.get('test_content', '')  # Sample content to use as context
 
-        # Build context
+        # Track RAG context usage
+        rag_context_used = False
+        rag_chunk_count = 0
+
+        # Build context - prioritize actual RAG context if miniverse_id is provided
         context = ""
-        if test_content:
+        if miniverse_id:
+            try:
+                rag_service = get_miniverse_rag_service()
+                # build_rag_context returns a string
+                rag_context_str = rag_service.build_rag_context(
+                    miniverse_id, test_query, user['id'], include_sources=True
+                )
+                if rag_context_str:
+                    context = rag_context_str
+                    rag_context_used = True
+                    # Get chunk count from retrieve_relevant_chunks
+                    chunks = rag_service.retrieve_relevant_chunks(miniverse_id, test_query, user['id'])
+                    rag_chunk_count = len(chunks) if chunks else 0
+            except Exception as rag_err:
+                print(f"Warning: Could not retrieve RAG context: {rag_err}")
+                import traceback
+                traceback.print_exc()
+        elif test_content:
             context = f"\n\n### Knowledge Base Sample\n{test_content[:2000]}"  # Limit size
 
-        # Perform web search if enabled
+        # Perform web search with RAG if enabled
         web_search_context = ""
         if enable_web_search:
-            search_results = WebSearchTool.search(
-                query=test_query,
-                max_results=3
-            )
-            if search_results.get('success'):
-                web_search_context = WebSearchTool.format_search_results_for_context(search_results)
+            try:
+                rag_search_data = WebSearchRAG.search_with_rag(
+                    query=test_query,
+                    max_results=3,
+                    top_k=3
+                )
+                if rag_search_data.get('success'):
+                    web_search_context = WebSearchRAG.format_rag_results_for_context(rag_search_data)
+            except Exception as ws_err:
+                print(f"Warning: Web search RAG failed: {ws_err}")
 
         # Build system message
         system_content = f"""You are an AI assistant specialized in {domain}. You are part of "{name}".
@@ -3355,7 +4321,7 @@ def test_miniverse_config():
 {system_prompt if system_prompt else f'Help the user with {domain}-related questions and tasks.'}"""
 
         if context:
-            system_content += f"{context}\n\nUse the knowledge base to answer questions when relevant."
+            system_content += f"\n\n### Knowledge Base\n{context}\n\nUse the knowledge base to answer questions when relevant."
 
         if web_search_context:
             system_content += f"\n\n### Web Search Results\n{web_search_context}"
@@ -3366,21 +4332,33 @@ def test_miniverse_config():
             HumanMessage(content=test_query)
         ]
 
-        llm = ChatOllama(
-            model=DEFAULT_MODEL,
-            base_url=DEFAULT_BASE_URL,
-            temperature=0.3,
-        )
-
-        response = llm.invoke(lc_messages)
+        try:
+            result = llmverse_chat(
+                messages=[{"role": "user", "content": test_query}],
+                system_prompt=system_content,
+                temperature=0.3,
+                enable_thinking=True
+            )
+            if not result.get('success'):
+                raise Exception(result.get('error', 'LLMVerse request failed'))
+            response_content = result.get('content', '')
+            token_usage = result.get('usage', {})
+        except Exception as llm_err:
+            print(f"LLM Verse invocation failed: {llm_err}")
+            return jsonify({
+                "error": f"LLM error: {str(llm_err)}. Make sure LLMVerse server is running."
+            }), 500
 
         return jsonify({
             "success": True,
             "test_query": test_query,
-            "response": response.content,
+            "response": response_content,
             "system_prompt_used": system_content[:500] + "..." if len(system_content) > 500 else system_content,
             "web_search_enabled": enable_web_search,
             "web_search_results": bool(web_search_context),
+            "rag_context_used": rag_context_used,
+            "rag_chunk_count": rag_chunk_count,
+            "tokenUsage": token_usage
         })
     except Exception as e:
         print(f"Error testing Mini Verse config: {str(e)}")
@@ -3389,198 +4367,141 @@ def test_miniverse_config():
         return jsonify({"error": str(e)}), 500
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MODEL COMPARISON ENDPOINT - Parallel inference from multiple models
-# ═══════════════════════════════════════════════════════════════════════════════
-
-@app.route('/api/chat/compare', methods=['POST'])
+@app.route('/api/miniverses/test/stream', methods=['POST'])
 @require_auth
-def chat_compare_stream():
+def test_miniverse_config_stream():
     """
-    Compare responses from multiple models in parallel.
-    Streams responses from 2-4 models simultaneously with performance metrics.
+    Streaming version of Mini Verse test configuration.
+    Streams response with thinking/reasoning content like the chat endpoint.
     """
     try:
+        user = get_current_user()
         data = request.json
-        prompt = data.get('prompt', '').strip()
-        models = data.get('models', [])
-        temperature = data.get('temperature', 0.3)
 
-        if not prompt:
-            return jsonify({"error": "No prompt provided"}), 400
+        test_query = data.get('test_query', 'Hello, how can you help me?')
+        system_prompt = data.get('system_prompt', '')
+        domain = data.get('domain', 'custom')
+        name = data.get('name', 'Test Mini Verse')
+        enable_web_search = data.get('enable_web_search', False)
+        miniverse_id = data.get('miniverse_id')
+        model = get_miniverse_inference_model()
+        test_content = data.get('test_content', '')
 
-        if not models or len(models) < 2:
-            return jsonify({"error": "At least 2 models required for comparison"}), 400
+        # Track RAG context usage
+        rag_context_used = False
+        rag_chunk_count = 0
 
-        if len(models) > 4:
-            return jsonify({"error": "Maximum 4 models allowed for comparison"}), 400
-
-        # Validate models are available
-        try:
-            client = ollama.Client(host=DEFAULT_BASE_URL)
-            models_list = client.list().get('models', [])
-            # Handle both dict and object formats from Ollama client
-            available_models = []
-            for m in models_list:
-                if isinstance(m, dict):
-                    available_models.append(m.get('name') or m.get('model', ''))
-                else:
-                    # Object format - use model attribute
-                    available_models.append(getattr(m, 'model', getattr(m, 'name', '')))
-
-            for model in models:
-                if model not in available_models:
-                    return jsonify({"error": f"Model '{model}' is not available"}), 400
-        except Exception as e:
-            return jsonify({"error": f"Error validating models: {str(e)}"}), 500
-
-        import time
-        import threading
-        from queue import Queue
-
-        # Create a queue for each model to stream results
-        results_queue = Queue()
-        completion_events = {model: threading.Event() for model in models}
-
-        def stream_model_response(model_name: str, prompt_text: str, temp: float):
-            """Stream response from a single model and put chunks in queue."""
-            start_time = time.time()
-            first_token_time = None
-            token_count = 0
-            full_content = ""
-
+        # Build context
+        context = ""
+        if miniverse_id:
             try:
-                client = ollama.Client(host=DEFAULT_BASE_URL)
-
-                # Send start event
-                results_queue.put({
-                    'model': model_name,
-                    'type': 'start',
-                    'timestamp': time.time()
-                })
-
-                # Stream the response
-                stream = client.chat(
-                    model=model_name,
-                    messages=[
-                        {'role': 'system', 'content': CHATVERSE_SYSTEM_PROMPT},
-                        {'role': 'user', 'content': prompt_text}
-                    ],
-                    stream=True,
-                    options={
-                        'temperature': temp,
-                        'num_ctx': DEFAULT_CONTEXT_LENGTH,
-                    }
+                rag_service = get_miniverse_rag_service()
+                rag_context_str = rag_service.build_rag_context(
+                    miniverse_id, test_query, user['id'], include_sources=True
                 )
+                if rag_context_str:
+                    context = rag_context_str
+                    rag_context_used = True
+                    chunks = rag_service.retrieve_relevant_chunks(miniverse_id, test_query, user['id'])
+                    rag_chunk_count = len(chunks) if chunks else 0
+            except Exception as rag_err:
+                print(f"Warning: Could not retrieve RAG context: {rag_err}")
+        elif test_content:
+            context = f"\n\n### Knowledge Base Sample\n{test_content[:2000]}"
 
-                for chunk in stream:
-                    if 'message' in chunk:
-                        content = chunk['message'].get('content', '')
-                        if content:
-                            if first_token_time is None:
-                                first_token_time = time.time()
+        # Perform web search if enabled
+        web_search_context = ""
+        if enable_web_search:
+            try:
+                rag_search_data = WebSearchRAG.search_with_rag(
+                    query=test_query, max_results=3, top_k=3
+                )
+                if rag_search_data.get('success'):
+                    web_search_context = WebSearchRAG.format_rag_results_for_context(rag_search_data)
+            except Exception as ws_err:
+                print(f"Warning: Web search RAG failed: {ws_err}")
 
-                            token_count += 1
-                            full_content += content
+        # Build system message
+        system_content = f"""You are an AI assistant specialized in {domain}. You are part of "{name}".
 
-                            results_queue.put({
-                                'model': model_name,
-                                'type': 'content',
-                                'content': content,
-                                'timestamp': time.time()
-                            })
+{system_prompt if system_prompt else f'Help the user with {domain}-related questions and tasks.'}"""
 
-                # Calculate metrics
-                end_time = time.time()
-                total_time = end_time - start_time
-                time_to_first_token = (first_token_time - start_time) if first_token_time else 0
-                tokens_per_second = token_count / total_time if total_time > 0 else 0
+        if context:
+            system_content += f"\n\n### Knowledge Base\n{context}\n\nUse the knowledge base to answer questions when relevant."
 
-                # Send completion event with metrics
-                results_queue.put({
-                    'model': model_name,
-                    'type': 'complete',
-                    'metrics': {
-                        'total_time': round(total_time, 2),
-                        'time_to_first_token': round(time_to_first_token, 2),
-                        'token_count': token_count,
-                        'tokens_per_second': round(tokens_per_second, 1),
-                        'response_length': len(full_content)
-                    },
-                    'timestamp': time.time()
-                })
+        if web_search_context:
+            system_content += f"\n\n### Web Search Results\n{web_search_context}"
 
-            except Exception as e:
-                results_queue.put({
-                    'model': model_name,
-                    'type': 'error',
-                    'error': str(e),
-                    'timestamp': time.time()
-                })
-
-            finally:
-                completion_events[model_name].set()
-
-        # Start threads for each model
-        threads = []
-        for model in models:
-            t = threading.Thread(
-                target=stream_model_response,
-                args=(model, prompt, temperature)
-            )
-            t.daemon = True
-            t.start()
-            threads.append(t)
+        # Build Ollama messages
+        ollama_messages = [
+            {'role': 'system', 'content': system_content},
+            {'role': 'user', 'content': test_query}
+        ]
 
         def generate():
-            """Generator function for SSE streaming."""
-            completed_models = set()
+            try:
+                # Send RAG info first
+                rag_info = json.dumps({
+                    'ragInfo': {
+                        'used': rag_context_used,
+                        'chunks': rag_chunk_count
+                    }
+                })
+                yield f"data: {rag_info}\n\n"
 
-            while len(completed_models) < len(models):
-                try:
-                    # Get next result with timeout
-                    result = results_queue.get(timeout=0.1)
-                    yield f"data: {json.dumps(result)}\n\n"
+                # Stream from LLMVerse
+                for chunk in llmverse_chat_stream(
+                    messages=[{'role': 'user', 'content': test_query}],
+                    temperature=0.3,
+                    system_prompt=system_content,
+                    enable_thinking=True,
+                ):
+                    if chunk.get('type') == 'content':
+                        content = chunk.get('content', '')
+                        if content:
+                            yield f"data: {json.dumps({'content': content, 'done': False})}\n\n"
+                    elif chunk.get('type') == 'thinking':
+                        thinking = chunk.get('thinking', '')
+                        if thinking:
+                            yield f"data: {json.dumps({'thinking': thinking, 'done': False})}\n\n"
+                    elif chunk.get('type') == 'error':
+                        error_msg = chunk.get('error', 'Unknown error')
+                        yield f"data: {json.dumps({'error': error_msg})}\n\n"
+                        return
+                    elif chunk.get('type') == 'done':
+                        pass
 
-                    if result['type'] in ('complete', 'error'):
-                        completed_models.add(result['model'])
+                yield f"data: {json.dumps({'content': '', 'done': True})}\n\n"
 
-                except Exception:
-                    # Queue timeout - check if all models are done
-                    all_done = all(event.is_set() for event in completion_events.values())
-                    if all_done:
-                        # Drain remaining items from queue
-                        while not results_queue.empty():
-                            try:
-                                result = results_queue.get_nowait()
-                                yield f"data: {json.dumps(result)}\n\n"
-                                if result['type'] in ('complete', 'error'):
-                                    completed_models.add(result['model'])
-                            except Exception:
-                                break
-                        break
-
-            # Send final done signal
-            yield f"data: {json.dumps({'type': 'done', 'models': models})}\n\n"
+            except Exception as e:
+                print(f"Streaming test error: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                yield f"data: {json.dumps({'error': str(e), 'done': True})}\n\n"
 
         return Response(
             stream_with_context(generate()),
             mimetype='text/event-stream',
             headers={
                 'Cache-Control': 'no-cache',
-                'Connection': 'keep-alive',
-                'X-Accel-Buffering': 'no'
+                'X-Accel-Buffering': 'no',
             }
         )
-
     except Exception as e:
-        print(f"Error in model comparison: {str(e)}")
+        print(f"Error in streaming test: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
 
 
 if __name__ == '__main__':
+    # Initialize database schema on startup (creates tables if they don't exist)
+    print("🔧 Initializing database...")
+    if init_database():
+        print("✅ Database ready")
+    else:
+        print("❌ Database initialization failed - check PostgreSQL connection")
+
     # Check if we should run in production mode (parallel inference)
     if '--production' in sys.argv or '-p' in sys.argv:
         # Production mode: Use gevent for true async parallel inference
@@ -3592,29 +4513,32 @@ if __name__ == '__main__':
             from gevent.pywsgi import WSGIServer
 
             app.debug = False
-            http_server = WSGIServer(('127.0.0.1', 5000), app)
+            port = int(os.environ.get('BACKEND_PORT', 7000))
+            http_server = WSGIServer(('0.0.0.0', port), app)
             print("   ✓ Gevent async server - supports parallel streaming")
-            print("   Server ready at http://127.0.0.1:5000")
+            print(f"   Server ready at http://0.0.0.0:{port}")
             http_server.serve_forever()
         else:
             print("   ⚠️  gevent not available, falling back to waitress...")
             try:
                 import waitress
-                app.debug = False
+                port = int(os.environ.get('BACKEND_PORT', 7000))
                 print("   ✓ Waitress server - supports parallel requests")
-                print("   Server ready at http://127.0.0.1:5000")
-                waitress.serve(app, host='127.0.0.1', port=5000, threads=8)
+                print(f"   Server ready at http://0.0.0.0:{port}")
+                waitress.serve(app, host='0.0.0.0', port=port, threads=8)
             except ImportError:
                 print("   ⚠️  waitress not installed, using threaded werkzeug...")
                 from werkzeug.serving import make_server
                 app.debug = False
-                server = make_server('127.0.0.1', 5000, app, threaded=True)
-                print("   Server ready at http://127.0.0.1:5000")
+                port = int(os.environ.get('BACKEND_PORT', 7000))
+                server = make_server('0.0.0.0', port, app, threaded=True)
+                print(f"   Server ready at http://0.0.0.0:{port}")
                 server.serve_forever()
     else:
         # Development mode: Still use threading but with debug off for better parallelism
         print("⚠️  Starting in DEVELOPMENT mode")
         print("   For best parallel inference, use: python3 app.py --production")
         print("   Install: pip install gevent or pip install waitress")
-        app.run(debug=False, host='127.0.0.1', port=5000, threaded=True)
+        port = int(os.environ.get('BACKEND_PORT', 7000))
+        app.run(debug=False, host='0.0.0.0', port=port, threaded=True)
 

@@ -1,24 +1,34 @@
 """
 PDF Image Extraction and Description Generation Module.
-Uses PyMuPDF (fitz) to extract images from PDFs and Gemma model to generate descriptions.
+Uses PyMuPDF (fitz) to extract images from PDFs and vision models to generate descriptions.
 """
 
 import io
 import base64
 from typing import List, Dict, Any, Tuple
 import fitz  # PyMuPDF
-import ollama
+import httpx
+
+# Import centralized configuration
+# Vision models use Ollama instance at 172.21.29.2:11434 (HTTP, no auth)
+from llm_config import (
+    get_ollama_vision_base_url,
+    get_pdf_image_model,
+    get_ollama_vision_api_key,
+    get_ollama_vision_verify_ssl,
+    get_ollama_vision_request_headers,
+)
 
 
 class PDFImageProcessor:
-    """Handles PDF image extraction and description generation using AI models."""
+    """Handles PDF image extraction and description generation using AI models.
 
-    # Default model for image description (Gemma 3 4B as requested)
-    DEFAULT_DESCRIPTION_MODEL = "gemma3:4b"
-    FALLBACK_MODELS = ["gemma2:4b", "gemma2:2b", "gemma3:1b", "llava", "minicpm-v"]
+    Uses Ollama vision server at 172.21.29.2:11434 (HTTP, no auth) for image processing.
+    Default model: qwen3-vl:4b for PDF image descriptions.
+    """
 
-    # Ollama base URL
-    OLLAMA_BASE_URL = "http://localhost:11434"
+    # Fallback models if the configured model is not available
+    FALLBACK_MODELS = ["qwen3-vl:4b", "qwen3-vl:32b", "qwen3-vl:8b", "llava", "minicpm-v"]
     
     @staticmethod
     def extract_images_from_pdf(file_content: bytes) -> List[Dict[str, Any]]:
@@ -82,68 +92,96 @@ class PDFImageProcessor:
     def get_available_model() -> str:
         """
         Get the best available model for image description.
-        
+        Uses centralized configuration for the default model.
+        Connects to vision Ollama server at 172.21.29.2:11434.
+
         Returns:
             Model name to use
         """
+        default_model = get_pdf_image_model()
+        ollama_url = get_ollama_vision_base_url()
+        headers = get_ollama_vision_request_headers()
+        verify_ssl = get_ollama_vision_verify_ssl()
+
         try:
-            client = ollama.Client(host=PDFImageProcessor.OLLAMA_BASE_URL)
-            models_list = client.list()
-            available_models = [m['name'] if isinstance(m, dict) else m.model 
-                              for m in models_list.get('models', [])]
-            
-            # Try default model first
-            if PDFImageProcessor.DEFAULT_DESCRIPTION_MODEL in available_models:
-                return PDFImageProcessor.DEFAULT_DESCRIPTION_MODEL
-            
+            with httpx.Client(verify=verify_ssl, timeout=30.0, trust_env=False) as client:
+                response = client.get(f"{ollama_url}/api/tags", headers=headers)
+                response.raise_for_status()
+                models_data = response.json()
+
+            available_models = [m['name'] if isinstance(m, dict) else m.get('model', '')
+                              for m in models_data.get('models', [])]
+
+            # Try configured default model first
+            if default_model in available_models:
+                return default_model
+
             # Try fallback models
             for model in PDFImageProcessor.FALLBACK_MODELS:
                 if model in available_models:
                     return model
-            
+
             # If no preferred model found, use the first available model
             if available_models:
                 return available_models[0]
-            
+
             raise ValueError("No models available in Ollama")
-            
+
         except Exception as e:
             print(f"Warning: Could not get available models: {str(e)}")
             # Return default and let it fail later if not available
-            return PDFImageProcessor.DEFAULT_DESCRIPTION_MODEL
-    
+            return default_model
+
     @staticmethod
     def generate_image_description(image_base64: str, model: str = None) -> str:
         """
-        Generate a detailed text description for an image using Gemma3:4b or vision model.
+        Generate a detailed text description for an image using the configured vision model.
 
         Args:
             image_base64: Base64 encoded image data
-            model: Model name to use (optional, will use gemma3:4b by default)
+            model: Model name to use (optional, will use configured PDF image model by default)
 
         Returns:
             Detailed text description of the image (2-3 sentences summarizing the information)
         """
         if model is None:
-            model = PDFImageProcessor.DEFAULT_DESCRIPTION_MODEL
+            model = get_pdf_image_model()
+
+        # Use vision-specific Ollama server (172.21.29.2:11434)
+        ollama_url = get_ollama_vision_base_url()
+        headers = get_ollama_vision_request_headers()
+        headers['Content-Type'] = 'application/json'
+        verify_ssl = get_ollama_vision_verify_ssl()
 
         try:
-            client = ollama.Client(host=PDFImageProcessor.OLLAMA_BASE_URL)
-
             # Create prompt for detailed image description (2-3 sentences)
             prompt = "Describe this image in 2-3 sentences. Provide details about the main content, key objects, any visible text, data, charts, diagrams, or important information. Be specific and informative."
 
-            # Generate description using Ollama
-            response = client.chat(
-                model=model,
-                messages=[{
+            # Build chat payload with image
+            # Disable thinking mode for qwen3-vl to get direct responses
+            chat_payload = {
+                'model': model,
+                'messages': [{
                     'role': 'user',
                     'content': prompt,
                     'images': [image_base64]
-                }]
-            )
+                }],
+                'stream': False,
+                'options': {
+                    'num_ctx': 4096  # Context window for image processing
+                },
+                'think': False  # Disable thinking mode for faster, direct responses
+            }
 
-            description = response['message']['content']
+            # Generate description using httpx POST to Ollama API
+            # Use extended timeout for vision model processing (can take longer with images)
+            vision_timeout = httpx.Timeout(connect=30.0, read=300.0, write=30.0, pool=30.0)
+            with httpx.Client(verify=verify_ssl, timeout=vision_timeout, trust_env=False) as client:
+                response = client.post(f"{ollama_url}/api/chat", json=chat_payload, headers=headers)
+                response.raise_for_status()
+                result = response.json()
+
+            description = result['message']['content']
             return description.strip()
 
         except Exception as e:
@@ -196,12 +234,13 @@ class PDFImageProcessor:
         Process a PDF file by extracting text and replacing images with their descriptions.
         Automatically skips duplicate images (headers/footers/logos) that appear on multiple pages.
 
-        NOTE: Image descriptions are ALWAYS generated using gemma3:4b (or fallback vision models)
+        NOTE: Image descriptions use the configured PDF image model (default: qwen3-vl:4b)
         regardless of the model parameter, because image description requires a multimodal model.
+        Uses Ollama vision server at 172.21.29.2.
 
         Args:
             file_content: Binary content of the PDF file
-            model: Ignored - kept for API compatibility. Image descriptions always use gemma3:4b.
+            model: Ignored - kept for API compatibility. Image descriptions use configured PDF image model.
 
         Returns:
             Text content with image descriptions embedded at appropriate positions
@@ -226,11 +265,11 @@ class PDFImageProcessor:
             print(f"  - Duplicate images (headers/footers/logos): {duplicates_count}")
             print(f"  - Unique images to process: {len(unique_images)}")
 
-            # ALWAYS use gemma3:4b for image descriptions (multimodal model)
+            # Use configured PDF image model for image descriptions (multimodal model)
             # Ignore the model parameter - it's for text processing, not image description
-            vision_model = PDFImageProcessor.DEFAULT_DESCRIPTION_MODEL
+            vision_model = get_pdf_image_model()
             print(f"\n🔍 Using vision model '{vision_model}' for image descriptions (multimodal)")
-            print(f"   (Image descriptions always use {vision_model} regardless of selected chat model)")
+            print(f"   (Image descriptions use configured PDF image model regardless of selected chat model)")
 
             # Generate descriptions for unique images only
             image_descriptions = {}

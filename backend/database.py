@@ -13,8 +13,7 @@ from contextlib import contextmanager
 
 DATABASE_PATH = os.path.join(os.path.dirname(__file__), 'chatapp.db')
 
-# Hardcoded authentication token shared by all users
-HARDCODED_AUTH_TOKEN = "chatapp-shared-token-2025"
+# Hardcoded authentication token - REMOVED
 
 
 @contextmanager
@@ -66,6 +65,16 @@ def init_database():
         except sqlite3.OperationalError:
             pass  # Column already exists
 
+        # Migration: Add Keycloak OIDC columns for AD authentication
+        try:
+            cursor.execute('ALTER TABLE users ADD COLUMN keycloak_id TEXT UNIQUE')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+        try:
+            cursor.execute('ALTER TABLE users ADD COLUMN email TEXT')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
         # Registration tokens table
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS registration_tokens (
@@ -103,9 +112,19 @@ def init_database():
                 timestamp INTEGER NOT NULL,
                 display_content TEXT,
                 thinking TEXT,
+                prompt_tokens INTEGER,
+                completion_tokens INTEGER,
+                total_tokens INTEGER,
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
             )
         ''')
+
+        # Migration: Add token columns to messages if they don't exist
+        for col in ['prompt_tokens', 'completion_tokens', 'total_tokens']:
+            try:
+                cursor.execute(f'ALTER TABLE messages ADD COLUMN {col} INTEGER')
+            except sqlite3.OperationalError:
+                pass
 
         # Migration: Add thinking column if it doesn't exist
         try:
@@ -230,6 +249,7 @@ def init_database():
                 enable_web_search BOOLEAN DEFAULT 0,
                 enable_agentic BOOLEAN DEFAULT 0,
                 is_shared BOOLEAN DEFAULT 0,
+                is_draft BOOLEAN DEFAULT 0,
                 is_active BOOLEAN DEFAULT 1,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -303,9 +323,19 @@ def init_database():
                 display_content TEXT,
                 thinking TEXT,
                 enhanced_prompt TEXT,
+                prompt_tokens INTEGER,
+                completion_tokens INTEGER,
+                total_tokens INTEGER,
                 FOREIGN KEY (conversation_id) REFERENCES mini_verse_conversations(id) ON DELETE CASCADE
             )
         ''')
+
+        # Migration: Add token columns to mini_verse_messages if they don't exist
+        for col in ['prompt_tokens', 'completion_tokens', 'total_tokens']:
+            try:
+                cursor.execute(f'ALTER TABLE mini_verse_messages ADD COLUMN {col} INTEGER')
+            except sqlite3.OperationalError:
+                pass
 
         # Mini Verse favorites table - users can favorite shared Mini Verses for easy access
         cursor.execute('''
@@ -316,6 +346,21 @@ def init_database():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(mini_verse_id, user_id),
                 FOREIGN KEY (mini_verse_id) REFERENCES mini_verses(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+
+        # Mini Verse shared conversations table - share individual conversations
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS mini_verse_shared_conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                share_token TEXT UNIQUE NOT NULL,
+                conversation_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP,
+                FOREIGN KEY (conversation_id) REFERENCES mini_verse_conversations(id) ON DELETE CASCADE,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         ''')
@@ -369,8 +414,7 @@ class UserDatabase:
                 return {
                     'id': user_id,
                     'username': username,
-                    'is_admin': False,
-                    'auth_token': HARDCODED_AUTH_TOKEN
+                    'is_admin': False
                 }
             except sqlite3.IntegrityError:
                 return None
@@ -408,8 +452,7 @@ class UserDatabase:
             return {
                 'id': user['id'],
                 'username': user['username'],
-                'is_admin': bool(user['is_admin']),
-                'auth_token': HARDCODED_AUTH_TOKEN
+                'is_admin': bool(user['is_admin'])
             }
 
     @staticmethod
@@ -453,8 +496,7 @@ class UserDatabase:
                 return {
                     'id': user_id,
                     'username': username,
-                    'is_admin': True,
-                    'auth_token': HARDCODED_AUTH_TOKEN
+                    'is_admin': True
                 }
             except sqlite3.IntegrityError:
                 return None
@@ -598,6 +640,106 @@ class UserDatabase:
                     'total_tokens': row['total_tokens'] or 0
                 }
             return None
+
+    @staticmethod
+    def get_user_by_keycloak_id(keycloak_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get a user by their Keycloak ID (for OIDC authentication).
+
+        Args:
+            keycloak_id: The Keycloak subject ID (sub claim)
+
+        Returns:
+            User dict with id, username, is_admin, or None if not found
+        """
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT id, username, is_admin, email, keycloak_id
+                FROM users WHERE keycloak_id = ?
+            ''', (keycloak_id,))
+            user = cursor.fetchone()
+
+            if user:
+                return {
+                    'id': user['id'],
+                    'username': user['username'],
+                    'is_admin': bool(user['is_admin']),
+                    'email': user['email'],
+                    'keycloak_id': user['keycloak_id'],
+                    'auth_token': None
+                }
+            return None
+
+    @staticmethod
+    def create_user_from_keycloak(keycloak_id: str, username: str, email: str = None) -> Optional[Dict[str, Any]]:
+        """
+        Create a new user from Keycloak OIDC authentication.
+        No password required since authentication is handled by Keycloak/AD.
+
+        Args:
+            keycloak_id: The Keycloak subject ID (sub claim)
+            username: The preferred username from Keycloak
+            email: Optional email address
+
+        Returns:
+            User dict with id, username, is_admin, or None if creation failed
+        """
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            # Generate a random placeholder password hash (not used for Keycloak users)
+            placeholder_hash = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+
+            # Check if any admin exists - first Keycloak user becomes admin
+            cursor.execute('SELECT COUNT(*) as count FROM users WHERE is_admin = 1')
+            admin_count = cursor.fetchone()['count']
+            is_admin = 1 if admin_count == 0 else 0
+
+            try:
+                cursor.execute('''
+                    INSERT INTO users (username, password_hash, is_admin, keycloak_id, email)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (username, placeholder_hash, is_admin, keycloak_id, email))
+
+                user_id = cursor.lastrowid
+                conn.commit()
+
+                print(f"[Keycloak] Created new user: {username} (ID: {user_id}, Admin: {bool(is_admin)})")
+
+                return {
+                    'id': user_id,
+                    'username': username,
+                    'is_admin': bool(is_admin),
+                    'email': email,
+                    'keycloak_id': keycloak_id,
+                    'auth_token': None
+                }
+            except sqlite3.IntegrityError as e:
+                print(f"[Keycloak] Failed to create user: {e}")
+                # Username might already exist, try with a modified username
+                try:
+                    modified_username = f"{username}_{keycloak_id[:8]}"
+                    cursor.execute('''
+                        INSERT INTO users (username, password_hash, is_admin, keycloak_id, email)
+                        VALUES (?, ?, ?, ?, ?)
+                    ''', (modified_username, placeholder_hash, is_admin, keycloak_id, email))
+
+                    user_id = cursor.lastrowid
+                    conn.commit()
+
+                    print(f"[Keycloak] Created user with modified username: {modified_username}")
+
+                    return {
+                        'id': user_id,
+                        'username': modified_username,
+                        'is_admin': bool(is_admin),
+                        'email': email,
+                        'keycloak_id': keycloak_id,
+                        'auth_token': HARDCODED_AUTH_TOKEN
+                    }
+                except sqlite3.IntegrityError:
+                    return None
 
 
 class TokenDatabase:
@@ -780,7 +922,7 @@ class ConversationDatabase:
 
             # Get messages
             cursor.execute('''
-                SELECT id, role, content, timestamp, display_content, thinking
+                SELECT id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens
                 FROM messages
                 WHERE conversation_id = ?
                 ORDER BY timestamp ASC
@@ -795,12 +937,25 @@ class ConversationDatabase:
                     # Only set displayContent if it's not None/null
                     if display_content is not None:
                         message['displayContent'] = display_content
+                
+                # Format token usage for frontend
+                if message.get('total_tokens') is not None:
+                    message['tokenUsage'] = {
+                        'prompt_tokens': message.pop('prompt_tokens', 0),
+                        'completion_tokens': message.pop('completion_tokens', 0),
+                        'total_tokens': message.pop('total_tokens', 0)
+                    }
+                else:
+                    # Clean up unused fields
+                    message.pop('prompt_tokens', None)
+                    message.pop('completion_tokens', None)
+                    message.pop('total_tokens', None)
 
             # Get attachments for each message
             for message in messages:
                 cursor.execute('''
                     SELECT f.id, f.filename, f.original_filename, f.file_size,
-                           f.file_type, f.mime_type, f.is_image, ma.attachment_data
+                           f.file_type, f.mime_type, f.is_image, f.file_path, ma.attachment_data
                     FROM message_attachments ma
                     JOIN files f ON ma.file_id = f.id
                     WHERE ma.message_id = ?
@@ -823,32 +978,59 @@ class ConversationDatabase:
                                 'size': original_data.get('size', att['file_size']),
                                 'type': original_data.get('type', att['file_type']),
                                 'isImage': original_data.get('isImage', att['is_image']),
-                                'mimeType': original_data.get('mimeType', att['mime_type'])
+                                'mimeType': original_data.get('mimeType', att['mime_type']),
+                                'fileId': att['id']  # Include file ID for retrieval
                             }
                             # Include imageData if it exists in original data
                             if 'imageData' in original_data:
                                 attachment['imageData'] = original_data['imageData']
+                            elif att['is_image'] and att.get('file_path'):
+                                # Load image from file storage if not in attachment_data
+                                from file_storage import FileStorage
+                                import base64
+                                file_content = FileStorage.get_file(att['file_path'])
+                                if file_content:
+                                    attachment['imageData'] = base64.b64encode(file_content).decode('utf-8')
                             attachments.append(attachment)
-                        except:
+                        except Exception as e:
+                            print(f"Error parsing attachment data: {e}")
                             # Fallback to constructing from database fields
-                            attachments.append({
+                            attachment = {
                                 'filename': att['original_filename'],
                                 'text': '',  # Don't include file content for display
                                 'size': att['file_size'],
                                 'type': att['file_type'],
                                 'isImage': att['is_image'],
-                                'mimeType': att['mime_type']
-                            })
+                                'mimeType': att['mime_type'],
+                                'fileId': att['id']
+                            }
+                            # Load image from file storage
+                            if att['is_image'] and att.get('file_path'):
+                                from file_storage import FileStorage
+                                import base64
+                                file_content = FileStorage.get_file(att['file_path'])
+                                if file_content:
+                                    attachment['imageData'] = base64.b64encode(file_content).decode('utf-8')
+                            attachments.append(attachment)
                     else:
                         # Construct from database fields
-                        attachments.append({
+                        attachment = {
                             'filename': att['original_filename'],
                             'text': '',  # Don't include file content for display
                             'size': att['file_size'],
                             'type': att['file_type'],
                             'isImage': att['is_image'],
-                            'mimeType': att['mime_type']
-                        })
+                            'mimeType': att['mime_type'],
+                            'fileId': att['id']
+                        }
+                        # Load image from file storage
+                        if att['is_image'] and att.get('file_path'):
+                            from file_storage import FileStorage
+                            import base64
+                            file_content = FileStorage.get_file(att['file_path'])
+                            if file_content:
+                                attachment['imageData'] = base64.b64encode(file_content).decode('utf-8')
+                        attachments.append(attachment)
 
                 message['attachments'] = attachments
 
@@ -900,15 +1082,17 @@ class ConversationDatabase:
     @staticmethod
     def save_message(conversation_id: str, message_id: str, role: str,
                      content: str, timestamp: int, display_content: str = None,
-                     thinking: str = None) -> bool:
-        """Save a message to a conversation."""
+                     thinking: str = None, prompt_tokens: int = None,
+                     completion_tokens: int = None, total_tokens: int = None) -> bool:
+        """Save a message to a conversation. Uses INSERT OR REPLACE to handle duplicates."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    INSERT INTO messages (id, conversation_id, role, content, timestamp, display_content, thinking)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking))
+                    INSERT OR REPLACE INTO messages 
+                    (id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens))
                 conn.commit()
                 return True
         except Exception as e:
@@ -1299,15 +1483,15 @@ class MiniVerseDatabase:
                           description: str = None, system_prompt: str = None,
                           icon: str = '🌐', color: str = '#10a37f',
                           enable_web_search: bool = False, enable_agentic: bool = False,
-                          is_shared: bool = False) -> bool:
+                          is_shared: bool = False, is_draft: bool = False) -> bool:
         """Create a new Mini Verse."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    INSERT INTO mini_verses (id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (mini_verse_id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared))
+                    INSERT INTO mini_verses (id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared, is_draft)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (mini_verse_id, user_id, name, description, domain, system_prompt, icon, color, enable_web_search, enable_agentic, is_shared, is_draft))
                 conn.commit()
                 return True
         except Exception as e:
@@ -1390,7 +1574,7 @@ class MiniVerseDatabase:
     @staticmethod
     def update_mini_verse(mini_verse_id: str, user_id: int, **kwargs) -> bool:
         """Update a Mini Verse. Only the owner can update."""
-        allowed_fields = ['name', 'description', 'domain', 'system_prompt', 'icon', 'color', 'enable_web_search', 'enable_agentic', 'is_shared']
+        allowed_fields = ['name', 'description', 'domain', 'system_prompt', 'icon', 'color', 'enable_web_search', 'enable_agentic', 'is_shared', 'is_draft']
         updates = {k: v for k, v in kwargs.items() if k in allowed_fields and v is not None}
         if not updates:
             return True
@@ -1411,16 +1595,53 @@ class MiniVerseDatabase:
 
     @staticmethod
     def delete_mini_verse(mini_verse_id: str, user_id: int) -> bool:
-        """Soft delete a Mini Verse."""
+        """Soft delete a Mini Verse and all associated data (documents, URLs, conversations)."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
+
+                # Soft delete the Mini Verse itself
                 cursor.execute('''
                     UPDATE mini_verses SET is_active = 0, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND user_id = ?
                 ''', (mini_verse_id, user_id))
+
+                if cursor.rowcount == 0:
+                    return False
+
+                # Cascade soft delete to all associated documents
+                cursor.execute('''
+                    UPDATE mini_verse_documents SET is_active = 0
+                    WHERE mini_verse_id = ?
+                ''', (mini_verse_id,))
+
+                # Cascade soft delete to all associated URLs
+                cursor.execute('''
+                    UPDATE mini_verse_urls SET is_active = 0
+                    WHERE mini_verse_id = ?
+                ''', (mini_verse_id,))
+
+                # Delete all conversations and messages for this Mini Verse
+                cursor.execute('''
+                    DELETE FROM mini_verse_messages
+                    WHERE conversation_id IN (
+                        SELECT id FROM mini_verse_conversations WHERE mini_verse_id = ?
+                    )
+                ''', (mini_verse_id,))
+
+                cursor.execute('''
+                    DELETE FROM mini_verse_shared_conversations
+                    WHERE conversation_id IN (
+                        SELECT id FROM mini_verse_conversations WHERE mini_verse_id = ?
+                    )
+                ''', (mini_verse_id,))
+
+                cursor.execute('''
+                    DELETE FROM mini_verse_conversations WHERE mini_verse_id = ?
+                ''', (mini_verse_id,))
+
                 conn.commit()
-                return cursor.rowcount > 0
+                return True
         except Exception as e:
             print(f"Error deleting Mini Verse: {str(e)}")
             return False
@@ -1523,16 +1744,17 @@ class MiniVerseDatabase:
     @staticmethod
     def save_message(conversation_id: str, message_id: str, role: str, content: str,
                      timestamp: int, display_content: str = None, thinking: str = None,
-                     enhanced_prompt: str = None) -> bool:
+                     enhanced_prompt: str = None, prompt_tokens: int = None,
+                     completion_tokens: int = None, total_tokens: int = None) -> bool:
         """Save a message to a Mini Verse conversation."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    INSERT INTO mini_verse_messages
-                    (id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt))
+                    INSERT OR REPLACE INTO mini_verse_messages
+                    (id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt, prompt_tokens, completion_tokens, total_tokens)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt, prompt_tokens, completion_tokens, total_tokens))
                 # Update conversation updated_at
                 cursor.execute('''
                     UPDATE mini_verse_conversations SET updated_at = CURRENT_TIMESTAMP
@@ -1551,14 +1773,128 @@ class MiniVerseDatabase:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    SELECT * FROM mini_verse_messages
+                    SELECT id, role, content, timestamp, display_content, thinking, enhanced_prompt, prompt_tokens, completion_tokens, total_tokens
+                    FROM mini_verse_messages
                     WHERE conversation_id = ?
                     ORDER BY timestamp ASC
                 ''', (conversation_id,))
-                return [dict(row) for row in cursor.fetchall()]
+                messages = [dict(row) for row in cursor.fetchall()]
+                
+                # Transform to frontend format
+                for msg in messages:
+                    if msg.get('display_content'):
+                        msg['displayContent'] = msg.pop('display_content')
+                    
+                    if msg.get('total_tokens') is not None:
+                        msg['tokenUsage'] = {
+                            'prompt_tokens': msg.pop('prompt_tokens', 0),
+                            'completion_tokens': msg.pop('completion_tokens', 0),
+                            'total_tokens': msg.pop('total_tokens', 0)
+                        }
+                    else:
+                        msg.pop('prompt_tokens', None)
+                        msg.pop('completion_tokens', None)
+                        msg.pop('total_tokens', None)
+                
+                return messages
         except Exception as e:
             print(f"Error getting Mini Verse messages: {str(e)}")
             return []
+
+    @staticmethod
+    def delete_conversation(conversation_id: str, user_id: int) -> bool:
+        """Delete a Mini Verse conversation and all its messages."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                # Delete messages first (foreign key constraint)
+                cursor.execute('''
+                    DELETE FROM mini_verse_messages
+                    WHERE conversation_id = ?
+                ''', (conversation_id,))
+                # Delete shared conversation records
+                cursor.execute('''
+                    DELETE FROM mini_verse_shared_conversations
+                    WHERE conversation_id = ?
+                ''', (conversation_id,))
+                # Delete conversation
+                cursor.execute('''
+                    DELETE FROM mini_verse_conversations
+                    WHERE id = ? AND user_id = ?
+                ''', (conversation_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting Mini Verse conversation: {str(e)}")
+            return False
+
+    @staticmethod
+    def share_conversation(conversation_id: str, user_id: int) -> Optional[str]:
+        """Create a share link for a Mini Verse conversation. Returns the share token."""
+        import secrets
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                # Verify the conversation belongs to the user
+                cursor.execute('''
+                    SELECT id FROM mini_verse_conversations WHERE id = ? AND user_id = ?
+                ''', (conversation_id, user_id))
+                if not cursor.fetchone():
+                    return None
+                # Check if already shared
+                cursor.execute('''
+                    SELECT share_token FROM mini_verse_shared_conversations
+                    WHERE conversation_id = ? AND user_id = ? AND is_active = 1
+                ''', (conversation_id, user_id))
+                existing = cursor.fetchone()
+                if existing:
+                    return existing['share_token']
+                # Generate new token
+                share_token = secrets.token_urlsafe(16)
+                cursor.execute('''
+                    INSERT INTO mini_verse_shared_conversations (share_token, conversation_id, user_id)
+                    VALUES (?, ?, ?)
+                ''', (share_token, conversation_id, user_id))
+                conn.commit()
+                return share_token
+        except Exception as e:
+            print(f"Error sharing Mini Verse conversation: {str(e)}")
+            return None
+
+    @staticmethod
+    def revoke_conversation_share(conversation_id: str, user_id: int) -> bool:
+        """Revoke sharing for a Mini Verse conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE mini_verse_shared_conversations
+                    SET is_active = 0
+                    WHERE conversation_id = ? AND user_id = ?
+                ''', (conversation_id, user_id))
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error revoking Mini Verse conversation share: {str(e)}")
+            return False
+
+    @staticmethod
+    def get_conversation_share_info(conversation_id: str, user_id: int) -> Optional[Dict]:
+        """Get share info for a Mini Verse conversation."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT share_token, created_at FROM mini_verse_shared_conversations
+                    WHERE conversation_id = ? AND user_id = ? AND is_active = 1
+                ''', (conversation_id, user_id))
+                row = cursor.fetchone()
+                if row:
+                    return {'share_token': row['share_token'], 'created_at': row['created_at']}
+                return None
+        except Exception as e:
+            print(f"Error getting Mini Verse conversation share info: {str(e)}")
+            return None
 
     # URL management methods
     @staticmethod

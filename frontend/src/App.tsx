@@ -6,19 +6,17 @@ import { MiniVerseProvider, useMiniVerse } from './contexts/MiniVerseContext';
 import { Sidebar } from './components/Sidebar';
 import { ChatContainer } from './components/ChatContainer';
 import { Settings } from './components/Settings';
+
 import { FileManager } from './components/FileManager';
 import { Login } from './components/Login';
-import { Register } from './components/Register';
-import { AdminSetup } from './components/AdminSetup';
 import { SharedConversation } from './components/SharedConversation';
 import { MiniVerseSidebar } from './components/MiniVerseSidebar';
 import { MiniVerseChat } from './components/MiniVerseChat';
-import { MiniVerseSettings } from './components/MiniVerseSettings';
-import { ModelComparisonContainer } from './components/ModelComparisonContainer';
+import { MiniVerseEditor } from './components/MiniVerseEditor';
 import { MiniVerse } from './types';
 import './styles/App.css';
 
-type AppView = 'chat' | 'fileManager' | 'modelComparison';
+type AppView = 'chat' | 'fileManager' | 'miniVerseEditor';
 
 // Simple router to check if we're on a shared conversation page
 function useRouter() {
@@ -37,19 +35,25 @@ function useRouter() {
 }
 
 function MainApp() {
-  const { currentMiniVerse } = useMiniVerse();
+  const { currentMiniVerse, selectMiniVerse } = useMiniVerse();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
   const [currentView, setCurrentView] = useState<AppView>('chat');
-  const [miniVerseSettingsOpen, setMiniVerseSettingsOpen] = useState(false);
   const [editingMiniVerse, setEditingMiniVerse] = useState<MiniVerse | null>(null);
 
-  const handleOpenMiniVerseSettings = (mv?: MiniVerse) => {
+  const handleOpenMiniVerseEditor = (mv?: MiniVerse) => {
     setEditingMiniVerse(mv || null);
-    setMiniVerseSettingsOpen(true);
+    setCurrentView('miniVerseEditor');
   };
 
-  const handleCloseMiniVerseSettings = () => {
-    setMiniVerseSettingsOpen(false);
+  const handleCloseMiniVerseEditor = () => {
+    setCurrentView('chat');
+    setEditingMiniVerse(null);
+  };
+
+  const handleMiniVerseComplete = async (miniVerseId: string) => {
+    await selectMiniVerse(miniVerseId);
+    setCurrentView('chat');
     setEditingMiniVerse(null);
   };
 
@@ -57,8 +61,14 @@ function MainApp() {
     switch (currentView) {
       case 'fileManager':
         return <FileManager onClose={() => setCurrentView('chat')} />;
-      case 'modelComparison':
-        return <ModelComparisonContainer onBack={() => setCurrentView('chat')} />;
+      case 'miniVerseEditor':
+        return (
+          <MiniVerseEditor
+            editMiniVerse={editingMiniVerse}
+            onClose={handleCloseMiniVerseEditor}
+            onComplete={handleMiniVerseComplete}
+          />
+        );
       default:
         return currentMiniVerse ? <MiniVerseChat /> : <ChatContainer />;
     }
@@ -70,30 +80,23 @@ function MainApp() {
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFileManager={() => setCurrentView('fileManager')}
         onCloseFileManager={() => setCurrentView('chat')}
-        onOpenModelComparison={() => setCurrentView('modelComparison')}
         miniVerseSection={
           <MiniVerseSidebar
-            onOpenMiniVerseSettings={handleOpenMiniVerseSettings}
-            onCreateMiniVerse={() => handleOpenMiniVerseSettings()}
+            onOpenMiniVerseSettings={handleOpenMiniVerseEditor}
+            onCreateMiniVerse={() => handleOpenMiniVerseEditor()}
           />
         }
       />
       {renderMainContent()}
       <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <MiniVerseSettings
-        isOpen={miniVerseSettingsOpen}
-        onClose={handleCloseMiniVerseSettings}
-        editMiniVerse={editingMiniVerse}
-      />
     </div>
   );
 }
 
 function AppContent() {
-  const { isAuthenticated, isLoading, setupRequired, user } = useAuth();
-  const [showRegister, setShowRegister] = useState(false);
+  const { isAuthenticated, isLoading, user } = useAuth();
 
-  console.log('🎯 APP - Render state:', { isAuthenticated, isLoading, setupRequired, user });
+  console.log('🎯 APP - Render state:', { isAuthenticated, isLoading, user });
 
   // Show loading spinner while checking authentication
   if (isLoading) {
@@ -105,20 +108,10 @@ function AppContent() {
     );
   }
 
-  // Show admin setup if required
-  if (setupRequired) {
-    console.log('🔧 APP - Showing admin setup');
-    return <AdminSetup />;
-  }
-
-  // Show login/register if not authenticated
+  // Show login if not authenticated (OIDC handles registration automatically)
   if (!isAuthenticated) {
-    console.log('🔒 APP - Not authenticated, showing login/register');
-    return showRegister ? (
-      <Register onSwitchToLogin={() => setShowRegister(false)} />
-    ) : (
-      <Login onSwitchToRegister={() => setShowRegister(true)} />
-    );
+    console.log('🔒 APP - Not authenticated, showing OIDC login');
+    return <Login />;
   }
 
   console.log('✅ APP - Authenticated! Showing main app');

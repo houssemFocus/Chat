@@ -1,0 +1,66 @@
+# Websearch Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: websearch
+  namespace: chatapp
+  labels:
+    app: websearch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: websearch
+  template:
+    metadata:
+      labels:
+        app: websearch
+    spec:
+      containers:
+        - name: websearch
+          image: hciacr.azurecr.io/chatapp-websearch:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8001
+              name: http
+          envFrom:
+            - configMapRef:
+                name: chatapp-config
+            - secretRef:
+                name: chatapp-secrets
+          env:
+            - name: HTTP_PROXY
+              value: "http://SVC.CHAT.ABT:cL3T5mnFgVbe6i452UyDTH@172.30.6.101:8080"
+            - name: HTTPS_PROXY
+              value: "http://SVC.CHAT.ABT:cL3T5mnFgVbe6i452UyDTH@172.30.6.101:8080"
+            - name: NO_PROXY
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+            - name: no_proxy
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+      imagePullSecrets:
+      - name: guidesecret
+
+
+
+

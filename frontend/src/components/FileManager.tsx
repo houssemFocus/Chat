@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
+import { useTranslation } from '../i18n';
 import {
   FileText,
   Image as ImageIcon,
@@ -35,8 +36,9 @@ interface FileManagerProps {
 }
 
 export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClose }) => {
-  const { authToken } = useAuth();
+  const { } = useAuth();
   const { confirm, error: showError } = useNotification();
+  const { t } = useTranslation();
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [viewingFile, setViewingFile] = useState<FileItem | null>(null);
@@ -55,10 +57,9 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
 
   useEffect(() => {
     loadFiles();
-  }, [conversationId, authToken]);
+  }, [conversationId]);
 
   const loadFiles = async () => {
-    if (!authToken) return;
 
     try {
       setLoading(true);
@@ -69,7 +70,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
       const response = await fetch(url, {
         credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
         },
       });
 
@@ -85,7 +86,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
   };
 
   const handleView = async (file: FileItem) => {
-    if (!authToken) return;
 
     try {
       setLoading(true);
@@ -97,7 +97,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
       const response = await fetch(url, {
         credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
         },
       });
 
@@ -128,13 +128,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
   };
 
   const handleDownload = async (file: FileItem) => {
-    if (!authToken) return;
 
     try {
       const response = await fetch(`/api/files/${file.id}`, {
         credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
         },
       });
 
@@ -155,13 +154,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
   };
 
   const handleDelete = async (file: FileItem) => {
-    if (!authToken) return;
 
     const confirmed = await confirm({
-      title: 'Delete File',
-      message: `Are you sure you want to delete "${file.original_filename}"? This action cannot be undone.`,
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
+      title: t.deleteFile,
+      message: `${t.deleteFileMessage.replace('this file', `"${file.original_filename}"`)}`,
+      confirmText: t.delete,
+      cancelText: t.cancel,
       variant: 'danger',
     });
 
@@ -175,7 +173,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
         method: 'DELETE',
         credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
         },
       });
 
@@ -225,33 +223,33 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
 
   const getFileTypeLabel = (fileType: string): string => {
     const labels: { [key: string]: string } = {
-      '.pdf': 'PDF Documents',
-      '.docx': 'Word Documents',
-      '.doc': 'Word Documents',
-      '.xlsx': 'Excel Spreadsheets',
-      '.xls': 'Excel Spreadsheets',
-      '.csv': 'CSV Files',
-      '.pptx': 'PowerPoint Presentations',
-      '.ppt': 'PowerPoint Presentations',
-      '.txt': 'Text Files',
-      '.png': 'Images',
-      '.jpg': 'Images',
-      '.jpeg': 'Images',
-      '.gif': 'Images',
-      '.webp': 'Images',
+      '.pdf': t.pdfDocuments,
+      '.docx': t.wordDocuments,
+      '.doc': t.wordDocuments,
+      '.xlsx': t.excelSpreadsheets,
+      '.xls': t.excelSpreadsheets,
+      '.csv': t.csvFiles,
+      '.pptx': t.powerPointPresentations,
+      '.ppt': t.powerPointPresentations,
+      '.txt': t.textFiles,
+      '.png': t.images,
+      '.jpg': t.images,
+      '.jpeg': t.images,
+      '.gif': t.images,
+      '.webp': t.images,
     };
-    return labels[fileType] || 'Other Files';
+    return labels[fileType] || t.otherFiles;
   };
 
   const groupFiles = () => {
     if (groupBy === 'none') {
-      return { 'All Files': files };
+      return { [t.allFiles]: files };
     }
 
     if (groupBy === 'type') {
       const grouped: { [key: string]: FileItem[] } = {};
       files.forEach(file => {
-        const label = file.is_image ? 'Images' : getFileTypeLabel(file.file_type);
+        const label = file.is_image ? t.images : getFileTypeLabel(file.file_type);
         if (!grouped[label]) {
           grouped[label] = [];
         }
@@ -262,10 +260,10 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
 
     if (groupBy === 'date') {
       const grouped: { [key: string]: FileItem[] } = {
-        'Today': [],
-        'This Week': [],
-        'This Month': [],
-        'Older': []
+        [t.today]: [],
+        [t.thisWeek]: [],
+        [t.thisMonth]: [],
+        [t.older]: []
       };
 
       const now = new Date();
@@ -274,13 +272,13 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
         const diffDays = Math.floor((now.getTime() - fileDate.getTime()) / 86400000);
 
         if (diffDays === 0) {
-          grouped['Today'].push(file);
+          grouped[t.today].push(file);
         } else if (diffDays < 7) {
-          grouped['This Week'].push(file);
+          grouped[t.thisWeek].push(file);
         } else if (diffDays < 30) {
-          grouped['This Month'].push(file);
+          grouped[t.thisMonth].push(file);
         } else {
-          grouped['Older'].push(file);
+          grouped[t.older].push(file);
         }
       });
 
@@ -294,7 +292,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
       return grouped;
     }
 
-    return { 'All Files': files };
+    return { [t.allFiles]: files };
   };
 
   const toggleGroup = (groupName: string) => {
@@ -340,16 +338,16 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
   return (
     <div className="file-manager">
       <div className="file-manager-header">
-        <h2>{conversationId ? 'Discussion Files' : 'All Files'}</h2>
+        <h2>{conversationId ? t.discussionFiles : t.allFiles}</h2>
         <div className="header-actions">
           <select
             value={groupBy}
             onChange={(e) => setGroupBy(e.target.value as 'none' | 'type' | 'date')}
             className="group-selector"
           >
-            <option value="none">No Grouping</option>
-            <option value="type">Group by Type</option>
-            <option value="date">Group by Date</option>
+            <option value="none">{t.noGrouping}</option>
+            <option value="type">{t.groupByType}</option>
+            <option value="date">{t.groupByDate}</option>
           </select>
           {onClose && (
             <button onClick={onClose} className="close-button">
@@ -359,11 +357,11 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
         </div>
       </div>
 
-      {loading && <div className="loading">Loading files...</div>}
+      {loading && <div className="loading">{t.loadingFiles}</div>}
 
       <div className="file-list">
         {files.length === 0 && !loading && (
-          <div className="no-files">No files uploaded yet</div>
+          <div className="no-files">{t.noFilesYet}</div>
         )}
 
         {Object.entries(groupedFiles).map(([groupName, groupFiles]) => (
@@ -401,7 +399,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                         <button
                           onClick={() => handleView(file)}
                           className="action-button view-button"
-                          title="View file"
+                          title={t.view}
                         >
                           <Eye size={18} />
                         </button>
@@ -409,14 +407,14 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                       <button
                         onClick={() => handleDownload(file)}
                         className="action-button download-button"
-                        title="Download file"
+                        title={t.download}
                       >
                         <Download size={18} />
                       </button>
                       <button
                         onClick={() => handleDelete(file)}
                         className="action-button delete-button"
-                        title="Delete file"
+                        title={t.delete}
                       >
                         <Trash2 size={18} />
                       </button>
@@ -448,14 +446,14 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                 <button
                   onClick={() => handleDownload(viewingFile)}
                   className="viewer-action-button"
-                  title="Download"
+                  title={t.download}
                 >
                   <Download size={20} />
                 </button>
                 <button
                   onClick={closeViewer}
                   className="viewer-action-button"
-                  title="Close"
+                  title={t.close}
                 >
                   <X size={20} />
                 </button>
@@ -489,19 +487,17 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                       <div className="office-preview-icon">
                         <FileText size={80} />
                       </div>
-                      <h3>Word Document</h3>
+                      <h3>{t.wordDocument}</h3>
                       <p className="office-preview-filename">{viewingFile.original_filename}</p>
                       <p className="office-preview-info">
-                        Word documents cannot be previewed in the browser.
-                        <br />
-                        Download the file to view it in Microsoft Word or a compatible application.
+                        {t.cannotPreviewWord}
                       </p>
                       <button
                         onClick={() => handleDownload(viewingFile)}
                         className="download-button-large"
                       >
                         <Download size={20} />
-                        Download Document
+                        {t.downloadDocument}
                       </button>
                     </div>
                   ) : ['.xlsx', '.xls'].includes(viewingFile.file_type) ? (
@@ -509,19 +505,17 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                       <div className="office-preview-icon">
                         <FileSpreadsheet size={80} />
                       </div>
-                      <h3>Excel Spreadsheet</h3>
+                      <h3>{t.excelSpreadsheet}</h3>
                       <p className="office-preview-filename">{viewingFile.original_filename}</p>
                       <p className="office-preview-info">
-                        Excel spreadsheets cannot be previewed in the browser.
-                        <br />
-                        Download the file to view it in Microsoft Excel or a compatible application.
+                        {t.cannotPreviewExcel}
                       </p>
                       <button
                         onClick={() => handleDownload(viewingFile)}
                         className="download-button-large"
                       >
                         <Download size={20} />
-                        Download Spreadsheet
+                        {t.downloadSpreadsheet}
                       </button>
                     </div>
                   ) : ['.pptx', '.ppt'].includes(viewingFile.file_type) ? (
@@ -529,30 +523,28 @@ export const FileManager: React.FC<FileManagerProps> = ({ conversationId, onClos
                       <div className="office-preview-icon">
                         <FileText size={80} />
                       </div>
-                      <h3>PowerPoint Presentation</h3>
+                      <h3>{t.powerPointPresentation}</h3>
                       <p className="office-preview-filename">{viewingFile.original_filename}</p>
                       <p className="office-preview-info">
-                        PowerPoint presentations cannot be previewed in the browser.
-                        <br />
-                        Download the file to view it in Microsoft PowerPoint or a compatible application.
+                        {t.cannotPreviewPowerPoint}
                       </p>
                       <button
                         onClick={() => handleDownload(viewingFile)}
                         className="download-button-large"
                       >
                         <Download size={20} />
-                        Download Presentation
+                        {t.downloadPresentation}
                       </button>
                     </div>
                   ) : (
                     <div className="unsupported-viewer">
-                      <p>Preview not available for this file type.</p>
+                      <p>{t.previewNotAvailable}</p>
                       <button
                         onClick={() => handleDownload(viewingFile)}
                         className="download-button-large"
                       >
                         <Download size={20} />
-                        Download to view
+                        {t.downloadToView}
                       </button>
                     </div>
                   )}

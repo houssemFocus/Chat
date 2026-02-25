@@ -6,8 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:verified": "npm run css:backup && npm run build && npm run css:verify-build",
+    "build:safe": "npm run css:verify-source && npm run build:verified",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "css:verify-build": "node scripts/verify-css.cjs",
+    "css:verify-source": "./scripts/backup-restore-css.sh verify",
+    "css:backup": "./scripts/backup-restore-css.sh backup",
+    "css:restore": "./scripts/backup-restore-css.sh restore",
+    "css:list-backups": "./scripts/backup-restore-css.sh list",
+    "deploy:validate": "./scripts/validate-deployment.sh",
+    "deploy:verify": "npm run build:verified && ./scripts/validate-deployment.sh"
   },
   "dependencies": {
     "docx": "^9.5.1",

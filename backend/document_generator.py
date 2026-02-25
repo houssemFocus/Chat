@@ -9,6 +9,7 @@ import re
 import uuid
 import time
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional, Tuple
@@ -34,6 +35,7 @@ class DocumentGenerator:
     # In-memory cache of file metadata (loaded from disk)
     _file_registry: Dict[str, Dict[str, Any]] = {}
     _registry_loaded: bool = False
+    _lock = threading.Lock()
     
     @staticmethod
     def _ensure_directory():
@@ -41,9 +43,9 @@ class DocumentGenerator:
         Path(GENERATED_FILES_DIR).mkdir(parents=True, exist_ok=True)
 
     @classmethod
-    def _load_registry(cls):
+    def _load_registry(cls, force: bool = False):
         """Load the file registry from disk."""
-        if cls._registry_loaded:
+        if cls._registry_loaded and not force:
             return
 
         cls._ensure_directory()
@@ -51,20 +53,36 @@ class DocumentGenerator:
         if os.path.exists(REGISTRY_FILE):
             try:
                 with open(REGISTRY_FILE, 'r') as f:
-                    cls._file_registry = json.load(f)
-            except Exception as e:
+                    content = f.read().strip()
+                    if content:
+                        cls._file_registry = json.loads(content)
+                    else:
+                        cls._file_registry = {}
+            except (json.JSONDecodeError, Exception) as e:
                 print(f"Error loading file registry: {e}")
-                cls._file_registry = {}
+                # Don't overwrite registry on load error; keep what's in memory
+                if not cls._file_registry:
+                    cls._file_registry = {}
+        else:
+            cls._file_registry = {}
 
         cls._registry_loaded = True
 
     @classmethod
     def _save_registry(cls):
-        """Save the file registry to disk."""
+        """Save the file registry to disk with thread safety."""
         cls._ensure_directory()
         try:
-            with open(REGISTRY_FILE, 'w') as f:
-                json.dump(cls._file_registry, f, indent=2)
+            with cls._lock:
+                # Write to temp file first, then rename for atomicity
+                temp_file = REGISTRY_FILE + '.tmp'
+                with open(temp_file, 'w') as f:
+                    json.dump(cls._file_registry, f, indent=2)
+                # Atomic replace (on POSIX; on Windows this may not be truly atomic but safer)
+                if os.path.exists(REGISTRY_FILE):
+                    os.replace(temp_file, REGISTRY_FILE)
+                else:
+                    os.rename(temp_file, REGISTRY_FILE)
         except Exception as e:
             print(f"Error saving file registry: {e}")
     
@@ -663,21 +681,78 @@ class DocumentGenerator:
         return text
 
     @classmethod
-    def get_file(cls, file_id: str) -> Optional[Dict[str, Any]]:
-        """Get file metadata by ID."""
-        cls._load_registry()
+    def generate_excel(cls, data_json: str, title: str) -> Tuple[str, str, str]:
+        """
+        Generate an Excel file from JSON data.
+        Returns: (file_id, filename, download_url)
+        """
+        import pandas as pd
+        cls._ensure_directory()
         cls._cleanup_expired_files()
+
+        filename = cls._generate_filename(title, 'xlsx')
+        file_path = os.path.join(GENERATED_FILES_DIR, filename)
+
+        try:
+            data = json.loads(data_json)
+            df = pd.DataFrame(data)
+            df.to_excel(file_path, index=False, engine='openpyxl')
+        except Exception as e:
+            print(f"Excel generation error: {e}")
+            raise e
+
+        file_id = uuid.uuid4().hex
+        cls._file_registry[file_id] = {
+            'path': file_path,
+            'filename': filename,
+            'format': 'xlsx',
+            'created_at': time.time(),
+            'size': os.path.getsize(file_path)
+        }
+        cls._save_registry()
+
+        return file_id, filename, f"/api/download/{file_id}"
+
+    @classmethod
+    def get_file(cls, file_id: str) -> Optional[Dict[str, Any]]:
+        """Get file metadata by ID. Always reloads from disk for freshness."""
+        # Always reload from disk to ensure we have the latest data
+        # This prevents stale in-memory cache issues
+        cls._load_registry(force=True)
 
         file_info = cls._file_registry.get(file_id)
 
+        if not file_info:
+            print(f"[DocumentGenerator] File ID '{file_id}' not found in registry ({len(cls._file_registry)} entries)")
+            return None
+
+        # Check if file has expired (24h)
+        created_at = file_info.get('created_at', 0)
+        current_time = time.time()
+        if current_time - created_at > FILE_EXPIRATION_SECONDS:
+            print(f"[DocumentGenerator] File '{file_id}' has expired (age: {(current_time - created_at) / 3600:.1f}h)")
+            # Remove from registry
+            del cls._file_registry[file_id]
+            cls._save_registry()
+            return None
+
         # Verify file still exists on disk
-        if file_info:
-            file_path = file_info.get('path')
-            if not file_path or not os.path.exists(file_path):
-                # File no longer exists, remove from registry
-                del cls._file_registry[file_id]
+        file_path = file_info.get('path')
+        if not file_path or not os.path.exists(file_path):
+            print(f"[DocumentGenerator] File '{file_id}' not found on disk at: {file_path}")
+            # Try to reconstruct the path from GENERATED_FILES_DIR + filename
+            filename = file_info.get('filename', '')
+            alt_path = os.path.join(GENERATED_FILES_DIR, filename)
+            if filename and os.path.exists(alt_path):
+                print(f"[DocumentGenerator] Found file at alternate path: {alt_path}")
+                file_info['path'] = alt_path
+                cls._file_registry[file_id]['path'] = alt_path
                 cls._save_registry()
-                return None
+                return file_info
+            # File truly doesn't exist
+            del cls._file_registry[file_id]
+            cls._save_registry()
+            return None
 
         return file_info
 
@@ -702,13 +777,15 @@ class DocumentGenerator:
             file_id, filename, url = DocumentGenerator.generate_docx(content, title)
         elif format == 'txt':
             file_id, filename, url = DocumentGenerator.generate_txt(content, title)
+        elif format in ('xlsx', 'excel'):
+            file_id, filename, url = DocumentGenerator.generate_excel(content, title)
         else:
-            raise ValueError(f"Unsupported format: {format}. Use pdf, docx, or txt.")
+            raise ValueError(f"Unsupported format: {format}. Use pdf, docx, txt, or xlsx.")
 
         return {
             'file_id': file_id,
             'filename': filename,
             'download_url': url,
             'format': format,
-            'message': f"Document generated successfully. Download: [{filename}]({url})"
+            'message': f"Document generated successfully as {filename}."
         }

@@ -1,0 +1,17 @@
+# Websearch Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: websearch-service
+  namespace: chatapp
+  labels:
+    app: websearch
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8001
+      targetPort: 8001
+      protocol: TCP
+      name: http
+  selector:
+    app: websearch

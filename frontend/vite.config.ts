@@ -1,16 +1,55 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Generate build timestamp for cache busting
+const buildTimestamp = new Date().toISOString();
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  esbuild: {
+    drop: ['console', 'debugger'],
+  },
+
+  // Build configuration for proper cache busting
+  build: {
+    // Use content hash in filenames for cache busting
+    rollupOptions: {
+      output: {
+        // Use content hash for all chunks
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash].[ext]',
+      },
+    },
+    // Generate source maps for debugging
+    sourcemap: false,
+    // Ensure CSS is properly extracted
+    cssCodeSplit: false, // Single CSS file to ensure all styles are bundled together
+    // Minify for production
+    minify: 'esbuild',
+  },
+
+  // Define build-time constants
+  define: {
+    __BUILD_TIMESTAMP__: JSON.stringify(buildTimestamp),
+  },
+
+  // CSS configuration
+  css: {
+    // Ensure CSS modules work correctly
+    modules: {
+      localsConvention: 'camelCase',
+    },
+  },
+
   server: {
     host: '127.0.0.1',  // Localhost only - access via Nginx HTTPS
     port: 5160,
     strictPort: false,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'http://localhost:7000',
         changeOrigin: true,
         secure: false,
         ws: true,

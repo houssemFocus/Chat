@@ -1,5 +1,5 @@
 import React, { ReactNode, useState, useEffect, useRef, useCallback } from 'react';
-import { MessageSquarePlus, Trash2, Settings as SettingsIcon, FolderOpen, Share2, Menu, X, PanelLeftClose, PanelLeft } from 'lucide-react';
+import { MessageSquarePlus, Trash2, Settings as SettingsIcon, FolderOpen, Share2, Menu, X, PanelLeftClose, PanelLeft, Clock } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,7 +10,6 @@ interface SidebarProps {
   onOpenSettings: () => void;
   onOpenFileManager: () => void;
   onCloseFileManager: () => void;
-  onOpenModelComparison?: () => void;
   miniVerseSection?: ReactNode;
 }
 
@@ -19,7 +18,7 @@ const MAX_SIDEBAR_WIDTH = 500;
 const DEFAULT_SIDEBAR_WIDTH = 260;
 const COLLAPSED_WIDTH = 0;
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, onOpenModelComparison, miniVerseSection }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, miniVerseSection }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -127,12 +126,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
     conversations,
     currentConversation,
     createNewConversation,
+    createNewTemporaryConversation,
     selectConversation,
     deleteConversation,
   } = useChat();
   const { selectMiniVerse: clearMiniVerse } = useMiniVerse();
   const { confirm, success, error } = useNotification();
-  const { authToken } = useAuth();
+  const { } = useAuth();
 
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
@@ -204,7 +204,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`,
         },
       });
 
@@ -266,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
       >
         <div className="sidebar-header">
           <div className="sidebar-logo-container">
-            <h1 className="sidebar-title">Chatverse</h1>
+            <h1 className="sidebar-title">ChatABT</h1>
             {/* Close button for mobile inside sidebar */}
             {isMobile ? (
               <button
@@ -286,37 +285,52 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
               </button>
             )}
           </div>
-          <button
-            className="new-chat-button"
-            onClick={() => { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); }}
-            title={t.newChat}
-          >
-            <MessageSquarePlus size={20} />
-            <span>{t.newChat}</span>
-          </button>
+          <div className="new-chat-buttons">
+            <button
+              className="new-chat-button"
+              onClick={() => { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); }}
+              title={t.newChat}
+            >
+              <MessageSquarePlus size={20} />
+              <span>{t.newChat}</span>
+            </button>
+            <button
+              className="new-temp-chat-button"
+              onClick={() => { clearMiniVerse(null); createNewTemporaryConversation(); closeMobileSidebar(); }}
+              title={t.newTemporaryChat}
+            >
+              <Clock size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="conversations-list">
-          {conversations.map((conv) => (
+          {/* Filter out pending conversations that haven't received an AI response yet */}
+          {conversations.filter(conv => !conv.isPendingSave).map((conv) => (
             <div
               key={conv.id}
-              className={`conversation-item ${
-                currentConversation?.id === conv.id ? 'active' : ''
-              }`}
+              className={`conversation-item ${currentConversation?.id === conv.id ? 'active' : ''
+                } ${conv.isTemporary ? 'temporary' : ''}`}
               onClick={() => { handleSelectConversation(conv.id); closeMobileSidebar(); }}
             >
               <div className="conversation-content">
-                <div className="conversation-title">{conv.title}</div>
+                <div className="conversation-title" dir="auto">
+                  {conv.isTemporary && <Clock size={12} className="temporary-icon" />}
+                  {conv.title}
+                </div>
                 <div className="conversation-date">{formatDate(conv.updatedAt)}</div>
               </div>
               <div className="conversation-actions">
-                <button
-                  className="share-button"
-                  onClick={(e) => handleShare(e, conv.id)}
-                  title={t.shareConversation}
-                >
-                  <Share2 size={16} />
-                </button>
+                {/* Hide share button for temporary conversations */}
+                {!conv.isTemporary && (
+                  <button
+                    className="share-button"
+                    onClick={(e) => handleShare(e, conv.id)}
+                    title={t.shareConversation}
+                  >
+                    <Share2 size={16} />
+                  </button>
+                )}
                 <button
                   className="delete-button"
                   onClick={(e) => handleDelete(e, conv.id)}
@@ -327,7 +341,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
               </div>
             </div>
           ))}
-          {conversations.length === 0 && (
+          {conversations.filter(conv => !conv.isPendingSave).length === 0 && (
             <div className="empty-state">
               <p>{t.noConversationsYet}</p>
               <p className="empty-state-hint">{t.clickNewChatToStart}</p>
@@ -342,12 +356,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
             <FolderOpen size={20} />
             <span>{t.myFiles}</span>
           </button>
-          {onOpenModelComparison && (
-            <button className="settings-button" onClick={() => { onOpenModelComparison(); closeMobileSidebar(); }} title="Compare AI Models">
-              <span style={{ fontSize: '18px' }}>🔬</span>
-              <span>Compare Models</span>
-            </button>
-          )}
           <button className="settings-button" onClick={() => { onOpenSettings(); closeMobileSidebar(); }}>
             <SettingsIcon size={20} />
             <span>{t.settings}</span>

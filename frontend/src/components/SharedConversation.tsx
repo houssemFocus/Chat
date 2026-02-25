@@ -8,6 +8,12 @@ interface SharedConversationData {
   sharedBy: string;
   messages: Message[];
   createdAt: string;
+  isMiniVerse?: boolean;
+  miniVerse?: {
+    name: string;
+    icon: string;
+    color: string;
+  };
 }
 
 interface SharedConversationProps {
@@ -24,13 +30,13 @@ export const SharedConversation: React.FC<SharedConversationProps> = ({ shareTok
       try {
         const response = await fetch(`/api/shared/${shareToken}`);
         const data = await response.json();
-        
+
         if (data.success) {
           setConversation(data.conversation);
         } else {
           setError(data.error || 'Failed to load shared conversation');
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error fetching shared conversation:', err);
         setError('Failed to load shared conversation');
       } finally {
@@ -66,16 +72,30 @@ export const SharedConversation: React.FC<SharedConversationProps> = ({ shareTok
 
   return (
     <div className="shared-conversation-page">
-      <div className="shared-header">
+      <div className="shared-header" style={conversation.isMiniVerse ? { borderTop: `4px solid ${conversation.miniVerse?.color}` } : {}}>
         <div className="shared-header-content">
-          <h1 className="shared-title">{conversation.title}</h1>
-          <p className="shared-by">Shared by {conversation.sharedBy}</p>
+          <div className="shared-title-row">
+            {conversation.isMiniVerse && (
+              <span className="shared-mv-icon" style={{ backgroundColor: `${conversation.miniVerse?.color}20`, color: conversation.miniVerse?.color }}>
+                {conversation.miniVerse?.icon}
+              </span>
+            )}
+            <h1 className="shared-title">{conversation.title}</h1>
+          </div>
+          <div className="shared-metadata">
+            <span className="shared-by">Shared by <strong>{conversation.sharedBy}</strong></span>
+            {conversation.isMiniVerse && conversation.miniVerse && (
+              <span className="shared-mv-badge" style={{ backgroundColor: `${conversation.miniVerse.color}15`, color: conversation.miniVerse.color }}>
+                Mini Verse: {conversation.miniVerse.name}
+              </span>
+            )}
+          </div>
         </div>
         <a href="/" className="shared-home-link">
           Open ChatApp
         </a>
       </div>
-      
+
       <div className="shared-messages-container">
         <div className="shared-messages">
           {conversation.messages.map((message) => (
@@ -86,9 +106,10 @@ export const SharedConversation: React.FC<SharedConversationProps> = ({ shareTok
           ))}
         </div>
       </div>
-      
+
       <div className="shared-footer">
         <p>This is a read-only view of a shared conversation.</p>
+        <p className="shared-footer-branding">Powered by <strong>FocusLLM</strong></p>
       </div>
     </div>
   );

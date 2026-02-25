@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+tavily-python
+requests
+beautifulsoup4
+llama-index-core
+llama-index-embeddings-ollama
+numpy
+python-dotenv

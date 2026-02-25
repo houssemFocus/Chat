@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  chatapp-postgres:
+    image: postgres:16-alpine
+    container_name: chatapp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatapp
+      POSTGRES_USER: chatapp_user
+      POSTGRES_PASSWORD: ${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
+      # PostgreSQL tuning for production
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - chatapp_postgres_data:/var/lib/postgresql/data
+      - ./backend/db_init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5433:5432"  # Use 5433 to avoid conflict with other postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatapp_user -d chatapp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - chatapp-network
+    # Security: limit resources
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+volumes:
+  chatapp_postgres_data:
+    driver: local
+
+networks:
+  chatapp-network:
+    driver: bridge
+

@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { HARDCODED_AUTH_TOKEN } from '../config/auth';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
+
 
 interface User {
   id: number;
@@ -9,14 +9,12 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  authToken: string | null;
+
   isAuthenticated: boolean;
   isAdmin: boolean;
   isLoading: boolean;
   setupRequired: boolean;
   login: (username: string, password: string) => Promise<void>;
-  register: (username: string, password: string, token: string) => Promise<void>;
-  setupAdmin: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   checkSetup: () => Promise<void>;
 }
@@ -25,7 +23,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+
   const [isLoading, setIsLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
 
@@ -40,7 +38,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       // First, try to restore existing session
       await verifySession();
 
-      // Then check if setup is required
+      // Then check if setup is required (for backwards compatibility)
       await checkSetup();
     } catch (error) {
       console.error('Error initializing auth:', error);
@@ -53,7 +51,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const response = await fetch('/api/auth/verify', {
         credentials: 'include',
         headers: {
-          'Authorization': `Bearer ${HARDCODED_AUTH_TOKEN}`
+          'Content-Type': 'application/json'
         }
       });
 
@@ -62,7 +60,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (data.valid && data.user) {
           console.log('✅ Session restored:', data.user.username);
           setUser(data.user);
-          setAuthToken(HARDCODED_AUTH_TOKEN);
+
         }
       } else {
         console.log('ℹ️ No active session found');
@@ -74,11 +72,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const checkSetup = async () => {
     try {
-      const response = await fetch('/api/auth/check-setup', {
+      await fetch('/api/auth/check-setup', {
         credentials: 'include'
       });
-      const data = await response.json();
-      setSetupRequired(data.setup_required);
+      // With OIDC, setup is not required - first user from AD becomes admin
+      setSetupRequired(false);
     } catch (error) {
       console.error('Error checking setup:', error);
     } finally {
@@ -86,39 +84,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const setupAdmin = async (username: string, password: string) => {
-    try {
-      const response = await fetch('/api/auth/setup-admin', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ username, password })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Setup failed');
-      }
-
-      setUser(data.user);
-      setAuthToken(data.auth_token);
-      setSetupRequired(false);
-    } catch (error) {
-      throw error;
-    }
-  };
-
   const login = async (username: string, password: string) => {
     try {
-      const response = await fetch('/api/auth/login', {
+      console.log('🔐 Logging in with AD credentials...');
+
+      const response = await fetch('/api/auth/oidc/login', {
         method: 'POST',
-        credentials: 'include',
         headers: {
           'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ username, password })
       });
 
@@ -128,64 +103,89 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         throw new Error(data.error || 'Login failed');
       }
 
+      console.log('✅ Login successful:', data.user?.username);
       setUser(data.user);
-      setAuthToken(data.auth_token);
+
+      setSetupRequired(false);
     } catch (error) {
+      console.error('Login error:', error);
       throw error;
     }
   };
 
-  const register = async (username: string, password: string, token: string) => {
+  const logout = useCallback(async () => {
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ username, password, token })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Registration failed');
-      }
-
-      setUser(data.user);
-      setAuthToken(data.auth_token);
-    } catch (error) {
-      throw error;
-    }
-  };
-
-  const logout = async () => {
-    try {
-      await fetch('/api/auth/logout', {
+      // Call OIDC logout endpoint
+      const response = await fetch('/api/auth/oidc/logout', {
         method: 'POST',
         credentials: 'include'
       });
+
+      const data = await response.json();
+      setUser(null);
+
+      // If there's a Keycloak logout URL, redirect to it
+      if (data.logout_url) {
+        // Open logout in a popup to clear Keycloak session
+        const popup = window.open(data.logout_url, 'keycloak-logout', 'width=500,height=400');
+        // Close after a short delay
+        setTimeout(() => popup?.close(), 2000);
+      }
     } catch (error) {
       console.error('Error during logout:', error);
-    } finally {
       setUser(null);
-      setAuthToken(null);
-      await checkSetup();
     }
-  };
+  }, []);
+
+  // Inactivity timeout logic
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const resetInactivityTimer = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
+    if (user) {
+      timeoutRef.current = setTimeout(() => {
+        console.log('⏰ Session timed out due to inactivity (5 minutes)');
+        logout();
+      }, 5 * 60 * 1000);
+    }
+  }, [user, logout]);
+
+  useEffect(() => {
+    if (!user) {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      return;
+    }
+
+    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
+
+    const handleActivity = () => resetInactivityTimer();
+
+    events.forEach(event => {
+      document.addEventListener(event, handleActivity);
+    });
+
+    // Set initial timer
+    resetInactivityTimer();
+
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      events.forEach(event => {
+        document.removeEventListener(event, handleActivity);
+      });
+    };
+  }, [user, resetInactivityTimer]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        authToken,
+
         isAuthenticated: !!user,
         isAdmin: user?.is_admin || false,
         isLoading,
         setupRequired,
         login,
-        register,
-        setupAdmin,
         logout,
         checkSetup
       }}

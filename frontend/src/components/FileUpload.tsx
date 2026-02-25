@@ -1,11 +1,11 @@
 import React, { useRef, useState, useImperativeHandle, forwardRef, useCallback } from 'react';
-import { Paperclip, X, FileText, Loader2, Image, FileSearch, Database, ShieldCheck } from 'lucide-react';
+import { Paperclip, X, FileText, Loader2, Image, Database, ShieldCheck } from 'lucide-react';
 import { FileAttachment } from '../types';
 import { useChat } from '../contexts/ChatContext';
+import { useTranslation } from '../i18n';
 
 interface FileUploadProps {
   onFilesProcessed: (files: FileAttachment[]) => void;
-  onSummarize?: (file: FileAttachment) => void;
   disabled?: boolean;
 }
 
@@ -15,8 +15,9 @@ export interface FileUploadRef {
   isUploading: () => boolean;
 }
 
-export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, onSummarize, disabled }, ref) => {
+export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled }, ref) => {
   const { settings } = useChat();
+  const { t } = useTranslation();
   const [uploadedFiles, setUploadedFiles] = useState<FileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
       // Validate file type
       const fileExt = '.' + file.name.split('.').pop()?.toLowerCase();
       if (!SUPPORTED_TYPES.includes(fileExt)) {
-        setError(`File type "${fileExt}" is not supported`);
+        setError(`${fileExt} ${t.fileTypeNotSupported}`);
         continue;
       }
 
@@ -102,7 +103,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
         // Check if it's an image file
         if (fileCategory === 'image') {
-          setUploadStatus(`Processing image: ${file.name}...`);
+          setUploadStatus(`${t.processingImage}: ${file.name}...`);
 
           // Process image locally - convert to base64
           const base64Data = await fileToBase64(file);
@@ -120,9 +121,9 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
         } else {
           // Show analyzing message based on file type
           if (fileCategory === 'pdf') {
-            setUploadStatus(`Analyzing PDF: ${file.name}...`);
+            setUploadStatus(`${t.analyzingPdf}: ${file.name}...`);
           } else {
-            setUploadStatus(`Processing document: ${file.name}...`);
+            setUploadStatus(`${t.processingDocument}: ${file.name}...`);
           }
 
           // Upload document file to backend for text extraction
@@ -246,12 +247,6 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
     onFilesProcessed(newFiles);
   };
 
-  const handleSummarize = (file: FileAttachment) => {
-    if (onSummarize) {
-      onSummarize(file);
-    }
-  };
-
   const handleButtonClick = () => {
     fileInputRef.current?.click();
   };
@@ -279,7 +274,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
         className="file-upload-button"
         onClick={handleButtonClick}
         disabled={disabled || uploading}
-        title="Attach files (or drag & drop)"
+        title={t.attachFiles}
       >
         {uploading ? <Loader2 size={20} className="spinning" /> : <Paperclip size={20} />}
       </button>
@@ -295,34 +290,22 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
               {file.isEncrypted && (
                 <span
                   className="encryption-badge"
-                  title={`🔐 Encrypted with ${file.encryptionAlgorithm || 'AES-256-GCM'}`}
+                  title={`🔐 ${t.encryptedWith} ${file.encryptionAlgorithm || 'AES-256-GCM'}`}
                 >
                   <ShieldCheck size={12} />
                 </span>
               )}
               {file.useRag && (
-                <span className="rag-badge-small" title="RAG enabled for this document">
+                <span className="rag-badge-small" title={t.ragEnabled}>
                   <Database size={10} />
                 </span>
-              )}
-              {/* Summarize button - only for non-image files with text */}
-              {!file.isImage && file.text && (
-                <button
-                  type="button"
-                  className="file-chip-summarize"
-                  onClick={() => handleSummarize(file)}
-                  disabled={disabled}
-                  title="Summarize this document"
-                >
-                  <FileSearch size={14} />
-                </button>
               )}
               <button
                 type="button"
                 className="file-chip-remove"
                 onClick={() => handleRemoveFile(index)}
                 disabled={disabled}
-                title="Remove file"
+                title={t.delete}
               >
                 <X size={14} />
               </button>

@@ -14,6 +14,4 @@ export { UserManagement } from './UserManagement';
 export { MiniVerseSidebar } from './MiniVerseSidebar';
 export { MiniVerseChat } from './MiniVerseChat';
 export { MiniVerseSettings } from './MiniVerseSettings';
-export { ModelComparisonContainer } from './ModelComparisonContainer';
-export { ModelComparisonSelector } from './ModelComparisonSelector';
-export { ModelComparisonResults } from './ModelComparisonResults';
+export { GPUStatus } from './GPUStatus';

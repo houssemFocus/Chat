@@ -1,10 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Globe, Square, X, Loader2, Sparkles, Upload, Wand2 } from 'lucide-react';
+import { Send, Globe, Square, Loader2, Sparkles, Upload, Wand2, Brain } from 'lucide-react';
 import { FileUpload, FileUploadRef } from './FileUpload';
 import { FileAttachment } from '../types';
 import { useChat } from '../contexts/ChatContext';
 import { useTranslation } from '../i18n';
-import { AUTO_SELECT_MODEL } from '../utils/modelInfo';
 
 interface ChatInputProps {
   onSend: (message: string, attachments?: FileAttachment[]) => void;
@@ -22,13 +21,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
   const [isDragOver, setIsDragOver] = useState(false);
   const [isEnhancing, setIsEnhancing] = useState(false);
   const dragCounterRef = useRef(0);
-  const [summaryModal, setSummaryModal] = useState<{
-    visible: boolean;
-    filename: string;
-    summary: string;
-    loading: boolean;
-    progress?: string;
-  }>({ visible: false, filename: '', summary: '', loading: false });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileUploadRef = useRef<FileUploadRef>(null);
 
@@ -72,18 +64,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
   };
 
   const toggleAgenticMode = () => {
-    const newAgenticMode = !settings.agenticMode;
+    updateSettings({ agenticMode: !settings.agenticMode });
+  };
 
-    // If enabling agentic mode and current model is auto-select,
-    // switch to a default model since auto-select is not supported in agentic mode
-    if (newAgenticMode && settings.model === AUTO_SELECT_MODEL) {
-      updateSettings({
-        agenticMode: newAgenticMode,
-        model: 'gpt-oss:20b'  // Use a capable default for agentic tasks
-      });
-    } else {
-      updateSettings({ agenticMode: newAgenticMode });
-    }
+  const toggleReasoning = () => {
+    updateSettings({ enableReasoning: !settings.enableReasoning }); // Default is true if undefined, but logic handles it
   };
 
   const handleEnhancePrompt = async () => {
@@ -116,89 +101,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
     } finally {
       setIsEnhancing(false);
     }
-  };
-
-  const handleSummarize = async (file: FileAttachment) => {
-    if (!file.text) return;
-
-    setSummaryModal({
-      visible: true,
-      filename: file.filename,
-      summary: '',
-      loading: true,
-      progress: 'Starting summarization...'
-    });
-
-    try {
-      const response = await fetch('/api/summarize/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          text: file.text,
-          filename: file.filename,
-          model: settings.model
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to summarize');
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let summary = '';
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
-
-              if (data.status === 'processing' || data.status === 'combining') {
-                setSummaryModal(prev => ({ ...prev, progress: data.message }));
-              } else if (data.status === 'chunk') {
-                setSummaryModal(prev => ({
-                  ...prev,
-                  progress: `Processing section ${data.current}/${data.total}...`
-                }));
-              } else if (data.content) {
-                summary += data.content;
-                setSummaryModal(prev => ({
-                  ...prev,
-                  summary,
-                  loading: false,
-                  progress: undefined
-                }));
-              } else if (data.status === 'done') {
-                setSummaryModal(prev => ({ ...prev, loading: false }));
-              } else if (data.error) {
-                throw new Error(data.error);
-              }
-            } catch (e) {
-              // Ignore parse errors for incomplete chunks
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Summarization error:', error);
-      setSummaryModal(prev => ({
-        ...prev,
-        loading: false,
-        summary: `Error: ${error instanceof Error ? error.message : 'Failed to summarize'}`
-      }));
-    }
-  };
-
-  const closeSummaryModal = () => {
-    setSummaryModal({ visible: false, filename: '', summary: '', loading: false });
   };
 
   // Drag and drop handlers for the entire input area
@@ -253,24 +155,32 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
           <FileUpload
             ref={fileUploadRef}
             onFilesProcessed={handleFilesProcessed}
-            onSummarize={handleSummarize}
             disabled={disabled}
           />
           <button
             type="button"
             className={`web-search-toggle ${settings.webSearch ? 'active' : ''}`}
             onClick={toggleWebSearch}
-            disabled={disabled || settings.agenticMode}
-            title={settings.agenticMode ? t.webSearchManagedByAgent : (settings.webSearch ? t.webSearchEnabled : t.webSearchDisabled)}
+            disabled={disabled}
+            title={settings.webSearch ? t.webSearchEnabled : t.webSearchDisabled}
           >
             <Globe size={20} />
           </button>
           <button
             type="button"
-            className={`agentic-mode-toggle ${settings.agenticMode && settings.inferenceBackend !== 'vllm' ? 'active' : ''}`}
+            className={`reasoning-toggle ${settings.enableReasoning !== false ? 'active' : ''}`}
+            onClick={toggleReasoning}
+            disabled={disabled}
+            title={settings.enableReasoning !== false ? t.enabled : t.disabled}
+          >
+            <Brain size={20} />
+          </button>
+          <button
+            type="button"
+            className={`agentic-mode-toggle ${settings.agenticMode ? 'active' : ''}`}
             onClick={toggleAgenticMode}
-            disabled={disabled || settings.inferenceBackend === 'vllm'}
-            title={settings.inferenceBackend === 'vllm' ? 'Agentic mode not available with vLLM' : (settings.agenticMode ? t.agenticModeEnabled : t.agenticModeDisabled)}
+            disabled={disabled}
+            title={settings.agenticMode ? t.agenticModeEnabled : t.agenticModeDisabled}
           >
             <Sparkles size={20} />
           </button>
@@ -292,6 +202,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
             placeholder={t.typeMessage}
             disabled={disabled}
             rows={1}
+            dir="auto"
           />
           {isStreaming ? (
             <button
@@ -325,52 +236,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
           </div>
         )}
       </form>
-
-      {/* Summary Modal */}
-      {summaryModal.visible && (
-        <div className="summary-modal-overlay" onClick={closeSummaryModal}>
-          <div className="summary-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="summary-modal-header">
-              <h3>📄 {t.summary}: {summaryModal.filename}</h3>
-              <button className="summary-modal-close" onClick={closeSummaryModal}>
-                <X size={20} />
-              </button>
-            </div>
-            <div className="summary-modal-content">
-              {summaryModal.loading && (
-                <div className="summary-loading">
-                  <Loader2 size={24} className="spinning" />
-                  <span>{summaryModal.progress || t.generatingSummary}</span>
-                </div>
-              )}
-              {summaryModal.summary && (
-                <div className="summary-text">{summaryModal.summary}</div>
-              )}
-            </div>
-            <div className="summary-modal-footer">
-              <button
-                className="summary-insert-btn"
-                onClick={() => {
-                  setInput(prev => prev + (prev ? '\n\n' : '') + `${t.summary} ${summaryModal.filename}:\n${summaryModal.summary}`);
-                  closeSummaryModal();
-                }}
-                disabled={summaryModal.loading || !summaryModal.summary}
-              >
-                {t.insertIntoMessage}
-              </button>
-              <button
-                className="summary-copy-btn"
-                onClick={() => {
-                  navigator.clipboard.writeText(summaryModal.summary);
-                }}
-                disabled={summaryModal.loading || !summaryModal.summary}
-              >
-                {t.copyToClipboard}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 };

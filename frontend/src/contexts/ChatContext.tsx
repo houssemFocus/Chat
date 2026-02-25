@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { Conversation, Message, Settings, TokenUsage, ToolUsage } from '../types';
 import { useAuth } from './AuthContext';
 
@@ -8,20 +8,20 @@ interface ChatContextType {
   settings: Settings;
   isLoading: boolean;
   createNewConversation: () => void;
+  createNewTemporaryConversation: () => void;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   addMessage: (message: Message) => void;
   addMessages: (messages: Message[]) => void;
   updateLastMessage: (content: string) => void;
-  updateMessageById: (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }) => void;
+  updateMessageById: (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }, conversationId?: string) => void;
   saveCompletedMessage: (conversationId: string, message: Message) => Promise<void>;
   updateSettings: (settings: Partial<Settings>) => void;
   clearCurrentConversation: () => void;
   loadConversations: () => Promise<void>;
-  toggleTemporaryMode: () => void;
 }
 
-const ChatContext = createContext<ChatContextType | undefined>(undefined);
+export const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
   SETTINGS: 'chatapp_settings',
@@ -30,65 +30,132 @@ const STORAGE_KEYS = {
 const DEFAULT_SETTINGS: Settings = {
   apiKey: '',  // No API key needed for local Ollama
   baseUrl: 'http://localhost:11434',
-  model: 'gpt-oss:latest',
+  model: 'Qwen3-32B-Q4_K_M',  // Fixed LLMVerse model
   theme: 'light',
-  language: 'en', // Default: English
+  language: 'fr', // Default: French
   webSearch: false,
   temperature: 0.3, // Default: Focused
   agenticMode: false, // Use Google ADK agentic mode
-  inferenceBackend: 'ollama', // Default: Ollama
-  vllmBaseUrl: 'http://localhost:8000/v1', // Default vLLM server URL
-  vllmModel: 'Qwen/Qwen3-32B-AWQ', // Default vLLM model
 };
 
 // Helper function to get auth headers
-const getAuthHeaders = (token: string | null) => {
-  const headers: HeadersInit = {
+const getAuthHeaders = () => {
+  return {
     'Content-Type': 'application/json',
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
 };
 
 // Helper function to get fetch options with credentials
-const getFetchOptions = (token: string | null, options: RequestInit = {}) => {
+const getFetchOptions = (options: RequestInit = {}) => {
   return {
     ...options,
     credentials: 'include' as RequestCredentials,
     headers: {
-      ...getAuthHeaders(token),
+      ...getAuthHeaders(),
       ...(options.headers || {}),
     },
   };
 };
 
 export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const { authToken, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Refs to track the latest values to avoid stale closure issues
+  // This is critical for functions like addMessages that are called asynchronously
+  const currentConversationRef = useRef<Conversation | null>(null);
+  const conversationsRef = useRef<Conversation[]>([]);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    currentConversationRef.current = currentConversation;
+  }, [currentConversation]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
   // Load conversations from backend when user is authenticated
   useEffect(() => {
-    if (isAuthenticated && authToken) {
+    if (isAuthenticated) {
       loadConversations();
     } else {
       // Clear conversations when not authenticated
       setConversations([]);
       setCurrentConversation(null);
     }
-  }, [isAuthenticated, authToken]);
+  }, [isAuthenticated]);
 
-  // Load settings from localStorage
+  // Cleanup temporary conversations on page unload/refresh
+  // This is a safety measure - temporary conversations won't be loaded from backend anyway
+  // since they were never saved, but this ensures clean state on page visibility changes
   useEffect(() => {
-    const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    if (savedSettings) {
-      setSettings(JSON.parse(savedSettings));
-    }
+    const handleBeforeUnload = () => {
+      // Note: Can't reliably update React state in beforeunload
+      // The temporary conversation will simply not exist on reload since it was never saved
+      console.log('Page unloading - temporary conversations will be lost (as expected)');
+    };
+
+    const handleVisibilityChange = () => {
+      // If the page becomes hidden and there's a temporary conversation,
+      // we could optionally remove it, but for now we let it persist until
+      // the user explicitly navigates away or creates a new conversation
+      if (document.visibilityState === 'hidden') {
+        console.log('Page hidden - temporary conversations still in memory');
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
+
+  // Load settings from localStorage and fetch global LLM settings from backend
+  useEffect(() => {
+    const loadSettings = async () => {
+      // First load user preferences (theme, language) from localStorage
+      const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings);
+        // Only load user preferences (theme, language, etc.) - not LLM settings
+        setSettings(prev => ({
+          ...prev,
+          theme: parsed.theme || prev.theme,
+          language: parsed.language || prev.language,
+          webSearch: parsed.webSearch ?? prev.webSearch,
+          agenticMode: parsed.agenticMode ?? prev.agenticMode,
+        }));
+      }
+
+      // Fetch global LLM settings from backend (LLMVerse - fixed model)
+      try {
+        const response = await fetch('/api/settings/llm', getFetchOptions());
+        if (response.ok) {
+          const data = await response.json();
+          // Apply global LLM settings to local settings
+          setSettings(prev => ({
+            ...prev,
+            model: data.model || 'Qwen3-32B-Q4_K_M',
+            temperature: data.temperature ?? 0.3
+          }));
+        }
+      } catch (error) {
+        console.error('Error fetching global LLM settings:', error);
+        // Fallback to defaults if backend is unreachable
+      }
+    };
+
+    if (isAuthenticated) {
+      loadSettings();
+    }
+  }, [isAuthenticated]);
 
   // Save settings to localStorage
   useEffect(() => {
@@ -102,11 +169,11 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [settings.theme]);
 
   const loadConversations = async () => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
 
     try {
       setIsLoading(true);
-      const response = await fetch('/api/conversations', getFetchOptions(authToken));
+      const response = await fetch('/api/conversations', getFetchOptions());
 
       if (response.ok) {
         const data = await response.json();
@@ -121,8 +188,27 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // Helper function to remove temporary conversation from state
+  const removeTemporaryConversation = (tempConvId: string) => {
+    console.log('Removing temporary conversation:', tempConvId);
+    setConversations(prev => prev.filter(c => c.id !== tempConvId));
+  };
+
   const createNewConversation = async () => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
+
+    // Use ref to get the LATEST conversation state to avoid stale closure issues
+    const latestConversation = currentConversationRef.current;
+
+    // Only remove if the current conversation is STILL temporary (check ref, not closure)
+    // Also remove pending conversations that were never used
+    const convIdToRemove = (latestConversation?.isTemporary || latestConversation?.isPendingSave)
+      ? latestConversation.id : null;
+
+    console.log('createNewConversation - current conv:', latestConversation?.id,
+      'isTemporary:', latestConversation?.isTemporary,
+      'isPendingSave:', latestConversation?.isPendingSave,
+      'will remove:', convIdToRemove);
 
     const newConv: Conversation = {
       id: Date.now().toString(),
@@ -131,33 +217,123 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       createdAt: Date.now(),
       updatedAt: Date.now(),
       isTemporary: false, // Start as non-temporary by default
+      isPendingSave: true, // Don't show in sidebar until first AI response
     };
 
-    // Don't save to backend yet - will be saved when first message is sent
-    // This allows users to toggle temporary mode before sending messages
-    setConversations(prev => [newConv, ...prev]);
+    // Update ref SYNCHRONOUSLY before setting state to avoid race conditions
+    currentConversationRef.current = newConv;
+
+    // Remove temporary/pending conversation and add new one in a single update to avoid race conditions
+    if (convIdToRemove) {
+      console.log('Removing temporary/pending conversation:', convIdToRemove);
+      setConversations(prev => {
+        const updated = [newConv, ...prev.filter(c => c.id !== convIdToRemove)];
+        conversationsRef.current = updated;
+        return updated;
+      });
+    } else {
+      setConversations(prev => {
+        const updated = [newConv, ...prev];
+        conversationsRef.current = updated;
+        return updated;
+      });
+    }
+
+    // Set the new conversation as current
     setCurrentConversation(newConv);
   };
 
-  const selectConversation = async (id: string) => {
-    if (!authToken) return;
+  // Create a new TEMPORARY conversation - like ChatGPT's temporary chat mode
+  // These conversations are never saved to the backend and disappear on navigation/refresh
+  const createNewTemporaryConversation = async () => {
+    if (!isAuthenticated) return;
 
-    // Check if conversation is already loaded
+    // Use ref to get the LATEST conversation state
+    const latestConversation = currentConversationRef.current;
+
+    // If current conversation is also temporary or pending, remove it first
+    const convIdToRemove = (latestConversation?.isTemporary || latestConversation?.isPendingSave)
+      ? latestConversation.id : null;
+
+    console.log('createNewTemporaryConversation - current conv:', latestConversation?.id,
+      'isTemporary:', latestConversation?.isTemporary,
+      'isPendingSave:', latestConversation?.isPendingSave,
+      'will remove:', convIdToRemove);
+
+    const newConv: Conversation = {
+      id: `temp_${Date.now()}`, // Prefix with temp_ to make it obvious
+      title: 'Temporary Chat',
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      isTemporary: true, // This is a temporary conversation!
+      isPendingSave: false, // Temporary conversations don't need this flag - they're never saved
+    };
+
+    // Update ref SYNCHRONOUSLY before setting state
+    currentConversationRef.current = newConv;
+
+    // Remove old temporary/pending conversation and add new one
+    if (convIdToRemove) {
+      console.log('Removing old temporary/pending conversation:', convIdToRemove);
+      setConversations(prev => {
+        const updated = [newConv, ...prev.filter(c => c.id !== convIdToRemove)];
+        conversationsRef.current = updated;
+        return updated;
+      });
+    } else {
+      setConversations(prev => {
+        const updated = [newConv, ...prev];
+        conversationsRef.current = updated;
+        return updated;
+      });
+    }
+
+    // Set the new temporary conversation as current
+    setCurrentConversation(newConv);
+
+    console.log('Created new temporary conversation:', newConv.id);
+  };
+
+  const selectConversation = async (id: string) => {
+    if (!isAuthenticated) return;
+
+    // Capture the temporary/pending conversation ID before any state changes
+    // This prevents stale closure issues
+    const convIdToRemove = ((currentConversation?.isTemporary || currentConversation?.isPendingSave) && currentConversation.id !== id)
+      ? currentConversation.id
+      : null;
+
+    // Remove temporary/pending conversation immediately if switching away from it
+    if (convIdToRemove) {
+      removeTemporaryConversation(convIdToRemove);
+    }
+
+    // Check if conversation is already loaded (use current state, not stale)
     const localConv = conversations.find(c => c.id === id);
+
+    // If the target conversation is temporary or pending, just select it from local state
+    if (localConv?.isTemporary || localConv?.isPendingSave) {
+      setCurrentConversation(localConv);
+      return;
+    }
+
+    // If conversation is already loaded with messages, use it
     if (localConv && localConv.messages && localConv.messages.length > 0) {
       setCurrentConversation(localConv);
       return;
     }
 
+    // Otherwise, fetch from backend
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/conversations/${id}`, getFetchOptions(authToken));
+      const response = await fetch(`/api/conversations/${id}`, getFetchOptions());
 
       if (response.ok) {
         const data = await response.json();
         const fullConv = data.conversation;
 
-        // Update conversations list with full data
+        // Update conversations list with full data (and remove temp conv if any)
         setConversations(prev =>
           prev.map(c => c.id === id ? fullConv : c)
         );
@@ -173,10 +349,21 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteConversation = async (id: string) => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
+
+    // Check if this is a temporary or pending conversation - skip backend delete
+    const conversation = conversations.find(c => c.id === id);
+    if (conversation?.isTemporary || conversation?.isPendingSave) {
+      console.log('Removing temporary/pending conversation from UI only:', id);
+      setConversations(prev => prev.filter(c => c.id !== id));
+      if (currentConversation?.id === id) {
+        setCurrentConversation(null);
+      }
+      return;
+    }
 
     try {
-      const response = await fetch(`/api/conversations/${id}`, getFetchOptions(authToken, {
+      const response = await fetch(`/api/conversations/${id}`, getFetchOptions({
         method: 'DELETE',
       }));
 
@@ -220,12 +407,12 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const fallbackTitle = cleanText.length > 50 ? cleanText.slice(0, 50) + '...' : cleanText;
 
     // Try to generate AI title
-    if (!authToken) {
+    if (!isAuthenticated) {
       return fallbackTitle;
     }
 
     try {
-      const response = await fetch('/api/conversations/generate-title', getFetchOptions(authToken, {
+      const response = await fetch('/api/conversations/generate-title', getFetchOptions({
         method: 'POST',
         body: JSON.stringify({
           message: cleanText,
@@ -248,10 +435,10 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Update conversation title in backend
   const updateConversationTitle = async (conversationId: string, title: string) => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
 
     try {
-      await fetch(`/api/conversations/${conversationId}`, getFetchOptions(authToken, {
+      await fetch(`/api/conversations/${conversationId}`, getFetchOptions({
         method: 'PUT',
         body: JSON.stringify({ title }),
       }));
@@ -263,19 +450,41 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addMessage = async (message: Message) => {
     console.log('addMessage called:', message.role, message.content.substring(0, 50));
 
-    // First, add the message immediately with a temporary title
-    const isFirstMessage = currentConversation && currentConversation.messages.length === 0;
+    // Use ref to get the LATEST conversation state to avoid stale closure issues
+    // This is critical when user toggles temporary mode and immediately sends a message
+    const latestConversation = currentConversationRef.current;
 
-    // If this is the first message and conversation is not temporary, create it in backend
-    if (isFirstMessage && currentConversation && !currentConversation.isTemporary && authToken) {
+    // First, add the message immediately with a temporary title
+    const isFirstMessage = latestConversation && latestConversation.messages.length === 0;
+    const isTemporary = latestConversation?.isTemporary || false;
+    const isPendingSave = latestConversation?.isPendingSave || false;
+
+    // Check if this is the first assistant message - this is when we save to backend
+    const isFirstAssistantMessage = message.role === 'assistant' &&
+      latestConversation &&
+      !latestConversation.messages.some(m => m.role === 'assistant');
+
+    console.log('addMessage - isTemporary:', isTemporary, 'isPendingSave:', isPendingSave,
+      'isFirstAssistantMessage:', isFirstAssistantMessage, 'conversationId:', latestConversation?.id);
+
+    // Create conversation in backend when first ASSISTANT message is received (not user message)
+    // This ensures conversation only appears in sidebar after AI has responded
+    if (isFirstAssistantMessage && latestConversation && !isTemporary && isPendingSave && isAuthenticated) {
       try {
-        await fetch('/api/conversations', getFetchOptions(authToken, {
+        console.log('Creating conversation in backend after first AI response:', latestConversation.id);
+        await fetch('/api/conversations', getFetchOptions({
           method: 'POST',
           body: JSON.stringify({
-            id: currentConversation.id,
-            title: currentConversation.title,
+            id: latestConversation.id,
+            title: latestConversation.title,
           }),
         }));
+
+        // Also save the first user message that was waiting
+        const firstUserMessage = latestConversation.messages.find(m => m.role === 'user');
+        if (firstUserMessage) {
+          saveMessageToBackend(latestConversation.id, firstUserMessage);
+        }
       } catch (error) {
         console.error('Error creating conversation in backend:', error);
       }
@@ -293,6 +502,8 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         updatedAt: Date.now(),
         // Keep existing title for now, will update if needed
         title: prev.title,
+        // Clear isPendingSave when first assistant message is added
+        isPendingSave: isFirstAssistantMessage ? false : prev.isPendingSave,
       };
 
       console.log('Updated conversation, message count:', updatedConv.messages.length);
@@ -303,8 +514,12 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       );
 
       // Save message to backend (async, don't wait)
-      // Save both user and assistant messages (skip if temporary)
-      if (authToken && !prev.isTemporary && (message.role === 'user' || message.role === 'assistant')) {
+      // Skip if temporary OR if isPendingSave (conversation not yet in backend)
+      // Use the captured values from ref to avoid stale closure
+      if (isAuthenticated && !isTemporary && !isPendingSave && (message.role === 'user' || message.role === 'assistant')) {
+        saveMessageToBackend(prev.id, message);
+      } else if (isAuthenticated && !isTemporary && isFirstAssistantMessage) {
+        // Save the assistant message after creating conversation
         saveMessageToBackend(prev.id, message);
       }
 
@@ -331,9 +546,12 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return updatedConv;
       });
 
-      // Update title in backend (only if not temporary)
-      if (currentConversation && !currentConversation.isTemporary) {
-        updateConversationTitle(currentConversation.id, newTitle);
+      // Update title in backend - use ref to get latest state since conversation
+      // may have been created by saveCompletedMessage while we were generating the title
+      const latestConvNow = currentConversationRef.current;
+      if (latestConvNow && !isTemporary) {
+        // Always try to update - the conversation may have been created by now
+        updateConversationTitle(latestConvNow.id, newTitle);
       }
     }
   };
@@ -341,19 +559,42 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addMessages = async (messages: Message[]) => {
     console.log('addMessages called with', messages.length, 'messages');
 
-    const isFirstMessage = currentConversation && currentConversation.messages.length === 0;
-    const firstUserMessage = messages.find(m => m.role === 'user');
+    // Use ref to get the LATEST conversation state to avoid stale closure issues
+    // This is critical when user toggles temporary mode and immediately sends a message
+    const latestConversation = currentConversationRef.current;
 
-    // If this is the first message and conversation is not temporary, create it in backend
-    if (isFirstMessage && currentConversation && !currentConversation.isTemporary && authToken) {
+    const isFirstMessage = latestConversation && latestConversation.messages.length === 0;
+    const firstUserMessage = messages.find(m => m.role === 'user');
+    const firstAssistantMessage = messages.find(m => m.role === 'assistant');
+    const isTemporary = latestConversation?.isTemporary || false;
+    const isPendingSave = latestConversation?.isPendingSave || false;
+
+    // Check if this batch contains the first assistant message
+    const hasFirstAssistantMessage = firstAssistantMessage &&
+      latestConversation &&
+      !latestConversation.messages.some(m => m.role === 'assistant');
+
+    console.log('addMessages - isTemporary:', isTemporary, 'isPendingSave:', isPendingSave,
+      'hasFirstAssistantMessage:', hasFirstAssistantMessage, 'conversationId:', latestConversation?.id);
+
+    // Create conversation in backend when first ASSISTANT message is received
+    // This ensures conversation only appears in sidebar after AI has responded
+    if (hasFirstAssistantMessage && latestConversation && !isTemporary && isPendingSave && isAuthenticated) {
       try {
-        await fetch('/api/conversations', getFetchOptions(authToken, {
+        console.log('Creating conversation in backend after first AI response:', latestConversation.id);
+        await fetch('/api/conversations', getFetchOptions({
           method: 'POST',
           body: JSON.stringify({
-            id: currentConversation.id,
-            title: currentConversation.title,
+            id: latestConversation.id,
+            title: latestConversation.title,
           }),
         }));
+
+        // Also save the first user message that was waiting
+        const existingUserMessage = latestConversation.messages.find(m => m.role === 'user');
+        if (existingUserMessage) {
+          saveMessageToBackend(latestConversation.id, existingUserMessage);
+        }
       } catch (error) {
         console.error('Error creating conversation in backend:', error);
       }
@@ -371,6 +612,8 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         updatedAt: Date.now(),
         // Keep existing title for now, will update if needed
         title: prev.title,
+        // Clear isPendingSave when first assistant message is added
+        isPendingSave: hasFirstAssistantMessage ? false : prev.isPendingSave,
       };
 
       console.log('Updated conversation, message count:', updatedConv.messages.length);
@@ -381,13 +624,22 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       );
 
       // Save messages to backend (async, don't wait)
-      // Save both user and assistant messages (skip if temporary)
-      if (authToken && !prev.isTemporary) {
+      // Skip if temporary OR if isPendingSave (conversation not yet in backend)
+      if (isAuthenticated && !isTemporary && !isPendingSave) {
         messages.forEach(msg => {
           if (msg.role === 'user' || msg.role === 'assistant') {
             saveMessageToBackend(prev.id, msg);
           }
         });
+      } else if (isAuthenticated && !isTemporary && hasFirstAssistantMessage) {
+        // Save all messages after creating conversation
+        messages.forEach(msg => {
+          if (msg.role === 'user' || msg.role === 'assistant') {
+            saveMessageToBackend(prev.id, msg);
+          }
+        });
+      } else if (isTemporary || isPendingSave) {
+        console.log('Skipping backend save - conversation is temporary or pending');
       }
 
       return updatedConv;
@@ -413,18 +665,32 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return updatedConv;
       });
 
-      // Update title in backend (only if not temporary)
-      if (currentConversation && !currentConversation.isTemporary) {
-        updateConversationTitle(currentConversation.id, newTitle);
+      // Update title in backend - use ref to get latest state since conversation
+      // may have been created by saveCompletedMessage while we were generating the title
+      const latestConvNow = currentConversationRef.current;
+      if (latestConvNow && !isTemporary) {
+        updateConversationTitle(latestConvNow.id, newTitle);
       }
     }
   };
 
   const saveMessageToBackend = async (conversationId: string, message: Message) => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
+
+    // Validate required fields before sending to backend
+    // Backend requires: id, role, content (non-empty), timestamp
+    if (!message.id || !message.role || !message.content || !message.timestamp) {
+      console.warn('Skipping backend save - missing required fields:', {
+        id: !!message.id,
+        role: !!message.role,
+        content: !!message.content,
+        timestamp: !!message.timestamp,
+      });
+      return;
+    }
 
     try {
-      await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions(authToken, {
+      await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions({
         method: 'POST',
         body: JSON.stringify({
           id: message.id,
@@ -470,17 +736,57 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       prev.map(c => c.id === updatedConv.id ? updatedConv : c)
     );
 
-    // Save assistant message to backend when streaming is complete
-    if (authToken && lastMessage.role === 'assistant' && content.length > 0) {
-      saveMessageToBackend(currentConversation.id, updatedMessage);
-    }
+    // Save assistant message to backend when streaming is complete (skip if temporary)
+    saveMessageToBackend(currentConversation.id, updatedMessage);
 
     console.log('Message updated successfully');
   };
 
-  const updateMessageById = (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }) => {
-    console.log('updateMessageById called:', messageId, 'updates:', updates);
+  const updateMessageById = (messageId: string, updates: { content?: string; thinking?: string; isStreaming?: boolean; tokenUsage?: TokenUsage; toolUsages?: ToolUsage[]; isAgentic?: boolean }, conversationId?: string) => {
+    console.log('updateMessageById called:', messageId, 'updates:', updates, 'conversationId:', conversationId);
 
+    // If a specific conversationId is provided, update that conversation even if it's not current
+    // This allows streaming to continue in the background when user switches conversations
+    if (conversationId) {
+      setConversations(prevConversations => {
+        const targetConv = prevConversations.find(c => c.id === conversationId);
+        if (!targetConv) {
+          console.error('Target conversation not found:', conversationId);
+          return prevConversations;
+        }
+
+        const messageFound = targetConv.messages.find(msg => msg.id === messageId);
+        if (!messageFound) {
+          console.error('Message not found with ID:', messageId, 'in conversation:', conversationId);
+          return prevConversations;
+        }
+
+        console.log('Message found in target conversation, updating:', updates);
+
+        const updatedMessages = targetConv.messages.map(msg =>
+          msg.id === messageId ? { ...msg, ...updates } : msg
+        );
+
+        const updatedConv = {
+          ...targetConv,
+          messages: updatedMessages,
+          updatedAt: Date.now(),
+        };
+
+        // Also update currentConversation if it matches
+        setCurrentConversation(prev => {
+          if (prev && prev.id === conversationId) {
+            return updatedConv;
+          }
+          return prev;
+        });
+
+        return prevConversations.map(c => c.id === conversationId ? updatedConv : c);
+      });
+      return;
+    }
+
+    // Original behavior: update current conversation
     setCurrentConversation(prev => {
       if (!prev) {
         console.error('No current conversation in updateMessageById');
@@ -524,10 +830,81 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const saveCompletedMessage = async (conversationId: string, message: Message) => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
+
+    // Validate required fields before sending to backend
+    // Backend requires: id, role, content (non-empty), timestamp
+    if (!message.id || !message.role || !message.content || !message.timestamp) {
+      console.warn('Skipping backend save - missing required fields:', {
+        id: !!message.id,
+        role: !!message.role,
+        content: !!message.content,
+        timestamp: !!message.timestamp,
+      });
+      return;
+    }
+
+    // Check if the conversation is temporary - if so, skip saving to backend
+    // Use ref to get the LATEST conversations state to avoid stale closure issues
+    const latestConversations = conversationsRef.current;
+    const conversation = latestConversations.find(c => c.id === conversationId);
+    if (conversation?.isTemporary) {
+      console.log('Skipping backend save - conversation is temporary:', conversationId);
+      return;
+    }
+
+    // If conversation is pending save and this is the first assistant message,
+    // create conversation in backend first
+    if (conversation?.isPendingSave && message.role === 'assistant') {
+      console.log('Creating conversation in backend before saving completed message:', conversationId);
+      try {
+        // Use the latest title from the ref to ensure we get the AI-generated title
+        const latestConv = conversationsRef.current.find(c => c.id === conversationId);
+        const titleToSave = latestConv?.title || conversation.title;
+        await fetch('/api/conversations', getFetchOptions({
+          method: 'POST',
+          body: JSON.stringify({
+            id: conversation.id,
+            title: titleToSave,
+          }),
+        }));
+
+        // Save any existing user messages first
+        for (const existingMsg of conversation.messages) {
+          if (existingMsg.role === 'user') {
+            await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions({
+              method: 'POST',
+              body: JSON.stringify({
+                id: existingMsg.id,
+                role: existingMsg.role,
+                content: existingMsg.content,
+                timestamp: existingMsg.timestamp,
+                displayContent: existingMsg.displayContent,
+                attachments: existingMsg.attachments || [],
+              }),
+            }));
+          }
+        }
+
+        // Mark conversation as no longer pending
+        setConversations(prev => prev.map(c =>
+          c.id === conversationId ? { ...c, isPendingSave: false } : c
+        ));
+        setCurrentConversation(prev =>
+          prev?.id === conversationId ? { ...prev, isPendingSave: false } : prev
+        );
+      } catch (error) {
+        console.error('Error creating conversation in backend:', error);
+        return;
+      }
+    } else if (conversation?.isPendingSave) {
+      // Skip saving if still pending and not an assistant message
+      console.log('Skipping backend save - conversation is pending:', conversationId);
+      return;
+    }
 
     try {
-      await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions(authToken, {
+      await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions({
         method: 'POST',
         body: JSON.stringify({
           id: message.id,
@@ -564,53 +941,6 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     );
   };
 
-  const toggleTemporaryMode = async () => {
-    if (!currentConversation) return;
-
-    const newTemporaryState = !currentConversation.isTemporary;
-
-    const updatedConv = {
-      ...currentConversation,
-      isTemporary: newTemporaryState,
-      updatedAt: Date.now(),
-    };
-
-    setCurrentConversation(updatedConv);
-    setConversations(prev =>
-      prev.map(c => c.id === updatedConv.id ? updatedConv : c)
-    );
-
-    // If switching from temporary to permanent, save the conversation to backend
-    if (!newTemporaryState && authToken && updatedConv.messages.length > 0) {
-      try {
-        // Create conversation in backend (backend will handle if it already exists)
-        const response = await fetch('/api/conversations', getFetchOptions(authToken, {
-          method: 'POST',
-          body: JSON.stringify({
-            id: updatedConv.id,
-            title: updatedConv.title,
-          }),
-        }));
-
-        if (response.ok) {
-          console.log('Conversation saved to backend');
-
-          // Save all existing messages to backend
-          for (const msg of updatedConv.messages) {
-            if (msg.role === 'user' || msg.role === 'assistant') {
-              await saveMessageToBackend(updatedConv.id, msg);
-            }
-          }
-          console.log('All messages saved to backend');
-        } else {
-          console.error('Failed to save conversation:', response.status);
-        }
-      } catch (error) {
-        console.error('Error saving temporary conversation:', error);
-      }
-    }
-  };
-
   return (
     <ChatContext.Provider
       value={{
@@ -619,6 +949,7 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         settings,
         isLoading,
         createNewConversation,
+        createNewTemporaryConversation,
         selectConversation,
         deleteConversation,
         addMessage,
@@ -629,7 +960,6 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         updateSettings,
         clearCurrentConversation,
         loadConversations,
-        toggleTemporaryMode,
       }}
     >
       {children}

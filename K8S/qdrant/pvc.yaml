@@ -1,0 +1,16 @@
+# Qdrant Persistent Volume Claim
+# Bound to: qdrant-pv (10Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qdrant-pvc
+  namespace: chatapp
+  labels:
+    app: qdrant
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

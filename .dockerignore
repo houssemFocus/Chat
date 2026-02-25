@@ -1,0 +1,56 @@
+# Root .dockerignore for docker-compose context
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+*.md
+*.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node modules
+**/node_modules/
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/venv/
+**/env/
+
+# Build artifacts
+**/dist/
+**/build/
+
+# Logs
+**/*.log
+
+# Database files
+**/*.db
+**/*.sqlite3
+
+# Certificates
+**/certs/
+
+# Test files
+**/test_*.py
+**/tests/
+**/*.test.js
+**/*.spec.js
+
+# Scripts
+**/*.sh
+
+# Backups
+**/*.backup.*
+

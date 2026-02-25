@@ -4,13 +4,15 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download, Zap, Database, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download, Zap, Database, ThumbsUp, ThumbsDown, Wrench, ExternalLink } from 'lucide-react';
 import { Message } from '../types';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { Document, Paragraph, TextRun, Packer, HeadingLevel } from 'docx';
 import { saveAs } from 'file-saver';
 import { ThinkingBlock } from './ThinkingBlock';
+import { useTranslation } from '../i18n';
+import { useNotification } from '../contexts/NotificationContext';
 
 interface ChatMessageProps {
   message: Message;
@@ -19,6 +21,8 @@ interface ChatMessageProps {
 }
 
 export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conversationId }) => {
+  const { t } = useTranslation();
+  const { error: showError } = useNotification();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [showSaveMenu, setShowSaveMenu] = useState(false);
@@ -473,7 +477,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
         const italicPattern = /\*([^*]+?)\*/g;
         const codePattern = /`(.+?)`/g;
 
-        const segments: Array<{text: string, bold?: boolean, italic?: boolean, code?: boolean, start: number, end: number}> = [];
+        const segments: Array<{ text: string, bold?: boolean, italic?: boolean, code?: boolean, start: number, end: number }> = [];
 
         // Find all bold segments
         let match;
@@ -605,13 +609,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
       <div className="message-content">
         <div className="message-header">
           <span className="message-role">
-            {message.role === 'user' ? 'You' : 'Assistant'}
+            {message.role === 'user' ? t.you : t.assistant}
           </span>
           <div className="message-actions">
             <button
               className="copy-button"
               onClick={handleCopyMessage}
-              title="Copy message"
+              title={t.copyMessage}
             >
               {copiedMessage ? <Check size={16} /> : <Copy size={16} />}
             </button>
@@ -620,14 +624,14 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                 <button
                   className="save-button"
                   onClick={() => setShowSaveMenu(!showSaveMenu)}
-                  title="Save response"
+                  title={t.saveAs}
                 >
                   <Download size={16} />
                 </button>
                 {showSaveMenu && (
                   <div className="save-menu">
-                    <button onClick={handleSaveAsPDF}>Save as PDF</button>
-                    <button onClick={handleSaveAsDOC}>Save as DOC</button>
+                    <button onClick={handleSaveAsPDF}>{t.saveAsPdf}</button>
+                    <button onClick={handleSaveAsDOC}>{t.saveAsDoc}</button>
                   </div>
                 )}
               </div>
@@ -679,10 +683,32 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                 <ThinkingBlock thinking={message.thinking} />
               </>
             )}
+            {message.toolUsages && message.toolUsages.length > 0 && (
+              <div className="agent-tool-usages" style={{ marginBottom: '12px', padding: '8px 12px', backgroundColor: 'rgba(0,0,0,0.03)', borderRadius: '6px', fontSize: '0.85rem' }}>
+                <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', color: '#6b7280' }}>
+                  <Wrench size={14} /> Agent Actions
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {message.toolUsages.map((tool, idx) => (
+                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ color: tool.status === 'running' ? '#3b82f6' : '#10b981' }}>
+                        {tool.status === 'running' ? '⏳' : '✓'}
+                      </span>
+                      <span style={{ fontFamily: 'monospace', color: '#374151' }}>{tool.name}</span>
+                      {tool.input && (
+                        <span style={{ color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '300px' }}>
+                          ({Object.values(tool.input).map(String).join(', ')})
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
         {contentToDisplay && (
-          <div className="message-text" ref={messageContentRef}>
+          <div className="message-text" ref={messageContentRef} dir="auto">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               rehypePlugins={[rehypeRaw]}
@@ -701,9 +727,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                           onClick={() => handleCopyCode(codeString)}
                         >
                           {copiedCode === codeString ? (
-                            <><Check size={14} /> Copied</>
+                            <><Check size={14} /> {t.copied}</>
                           ) : (
-                            <><Copy size={14} /> Copy</>
+                            <><Copy size={14} /> {t.copy}</>
                           )}
                         </button>
                       </div>
@@ -757,7 +783,57 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                       <a
                         href={downloadUrl}
                         className="download-link"
-                        download
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          try {
+                            const response = await fetch(downloadUrl);
+
+                            if (!response.ok) {
+                              // If response is not OK, try to parse JSON error
+                              const contentType = response.headers.get("content-type");
+                              if (contentType && contentType.includes("application/json")) {
+                                const errorData = await response.json();
+                                if (errorData.expired) {
+                                  showError(t.fileExpired || 'File not found or has expired. Please generate it again.');
+                                } else {
+                                  showError(errorData.error || t.fileNotFoundServer || 'File not found on server.');
+                                }
+                              } else {
+                                // Fallback for plain text or unstructured error
+                                const textErr = await response.text();
+                                showError(textErr || t.fileNotFoundServer || 'File not found on server.');
+                              }
+                              return;
+                            }
+
+                            // If OK, convert to blob and trigger download
+                            const blob = await response.blob();
+                            const downloadUrlObject = window.URL.createObjectURL(blob);
+                            const tempLink = document.createElement('a');
+                            tempLink.href = downloadUrlObject;
+
+                            // Try to get filename from Content-Disposition header
+                            const contentDisposition = response.headers.get('Content-Disposition');
+                            let fileName = 'downloaded_file';
+                            if (contentDisposition) {
+                              const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+                              const matches = filenameRegex.exec(contentDisposition);
+                              if (matches != null && matches[1]) {
+                                fileName = matches[1].replace(/['"]/g, '');
+                              }
+                            }
+
+                            tempLink.setAttribute('download', fileName);
+                            document.body.appendChild(tempLink);
+                            tempLink.click();
+                            tempLink.parentNode?.removeChild(tempLink);
+                            window.URL.revokeObjectURL(downloadUrlObject);
+
+                          } catch (error) {
+                            console.error('Download error:', error);
+                            showError('Error downloading file. Please try again.');
+                          }
+                        }}
                         {...props}
                       >
                         <Download size={14} />
@@ -771,9 +847,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      className="external-link"
                       {...props}
                     >
                       {children}
+                      <ExternalLink size={12} style={{ marginLeft: '4px', display: 'inline-block', verticalAlign: 'middle', opacity: 0.7 }} />
                     </a>
                   );
                 },
@@ -799,24 +877,26 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
             </ReactMarkdown>
           </div>
         )}
+
+
         {/* Token Usage Display for assistant messages */}
         {message.role === 'assistant' && message.tokenUsage && !message.isStreaming && (
           <div className="token-usage">
             <Zap size={12} className="token-icon" />
-            <span className="token-label">Tokens:</span>
+            <span className="token-label">{t.tokens}:</span>
             <span className="token-stat">
               <span className="token-value">{message.tokenUsage.prompt_tokens.toLocaleString()}</span>
-              <span className="token-type">in</span>
+              <span className="token-type">{t.inputTokens}</span>
             </span>
             <span className="token-separator">•</span>
             <span className="token-stat">
               <span className="token-value">{message.tokenUsage.completion_tokens.toLocaleString()}</span>
-              <span className="token-type">out</span>
+              <span className="token-type">{t.outputTokens}</span>
             </span>
             <span className="token-separator">•</span>
             <span className="token-stat">
               <span className="token-value token-total">{message.tokenUsage.total_tokens.toLocaleString()}</span>
-              <span className="token-type">total</span>
+              <span className="token-type">{t.totalTokens}</span>
             </span>
           </div>
         )}
@@ -826,14 +906,14 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
             <button
               className={`feedback-button ${feedback === 'good' ? 'active good' : ''}`}
               onClick={() => handleFeedback('good')}
-              title="Good response"
+              title={t.goodResponse}
             >
               <ThumbsUp size={14} />
             </button>
             <button
               className={`feedback-button ${feedback === 'bad' ? 'active bad' : ''}`}
               onClick={() => handleFeedback('bad')}
-              title="Bad response"
+              title={t.badResponse}
             >
               <ThumbsDown size={14} />
             </button>

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Reset admin password to admin123"""
+"""Reset admin password to admin123
+Uses PostgreSQL database.
+"""
 
-from database import get_db_connection, hash_password
+from database_pg import get_db_connection, hash_password, UserDatabase
 
 password = "admin123"
 password_hash = hash_password(password)
@@ -11,12 +13,11 @@ print(f"New hash: {password_hash[:20]}...")
 
 with get_db_connection() as conn:
     cursor = conn.cursor()
-    cursor.execute("UPDATE users SET password_hash = ? WHERE username = 'admin'", (password_hash,))
+    cursor.execute("UPDATE users SET password_hash = %s WHERE username = 'admin'", (password_hash,))
     conn.commit()
     print(f"✅ Password updated for admin user")
 
 # Test login
-from database import UserDatabase
 result = UserDatabase.login_user('admin', 'admin123')
 if result:
     print(f"✅ Login test successful!")
