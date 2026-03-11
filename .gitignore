@@ -66,4 +66,6 @@ backend/user_files/
 *.pdf
 *.xlsx
 *.docx
+*.ps1
+*.sh
 
