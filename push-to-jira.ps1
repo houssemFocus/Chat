@@ -94,13 +94,13 @@ As a user, I can login using corporate Active Directory credentials.
     # ==================== LLM INFERENCE ====================
     @{
         Epic        = "LLM-Inference"
-        Summary     = "Dual Backend LLM Support (Ollama + vLLM)"
+        Summary     = "Dual Backend LLM Support (Ollama + LLMVerse)"
         Description = @"
-As a user, I can chat with AI using either Ollama or vLLM inference backends.
+As a user, I can chat with AI using either Ollama or LLMVerse inference backends.
 
 **Technical Stack:**
 - Ollama: Local LLM server with LangChain integration (langchain-ollama)
-- vLLM: High-performance inference via OpenAI-compatible API
+- LLMVerse: High-performance inference via OpenAI-compatible API
 - Centralized config in llm_config.py with environment variables
 - Hot-swappable backend selection per request
 
@@ -109,9 +109,9 @@ As a user, I can chat with AI using either Ollama or vLLM inference backends.
 - SSL verification toggle (OLLAMA_VERIFY_SSL)
 - Custom request headers for auth
 
-**vLLM Config:**
-- VLLM_BASE_URL, VLLM_MODEL, VLLM_API_KEY
-- Configurable timeout (VLLM_TIMEOUT=120s)
+**LLMVerse Config:**
+- LLMVERSE_BASE_URL, LLMVERSE_MODEL, LLMVERSE_API_KEY
+- Configurable timeout (LLMVERSE_TIMEOUT=120s)
 - Support for AWQ quantized models (e.g., Qwen/Qwen3-32B-AWQ)
 "@
     },
@@ -142,7 +142,7 @@ As a user, I can select from available AI models with capability info.
 
 **Technical Stack:**
 - /api/models endpoint for Ollama models
-- /api/vllm/models endpoint for vLLM models
+- /api/LLMVerse/models endpoint for LLMVerse models
 - Model categorization (General, Coding, Vision, Reasoning)
 - modelInfo.ts utility for model metadata
 
@@ -189,7 +189,7 @@ As a user, my documents are indexed in a production-grade vector database.
 **Config:**
 - QDRANT_HOST, QDRANT_PORT (6333/6334 gRPC)
 - OLLAMA_EMBEDDING_MODEL, OLLAMA_EMBEDDING_DIMENSION
-- Support for vLLM embeddings (BAAI/bge-large-en-v1.5)
+- Support for LLMVerse embeddings (BAAI/bge-large-en-v1.5)
 "@
     },
     @{
@@ -499,11 +499,11 @@ As an admin, I can configure system-wide LLM settings.
 - API endpoints for settings CRUD
 
 **Admin Settings:**
-- Inference backend (Ollama/vLLM)
+- Inference backend (Ollama/LLMVerse)
 - Default models for each backend
 - Vision model configuration
 - PDF image processing model
-- vLLM base URL and API key
+- LLMVerse base URL and API key
 "@
     },
 
@@ -908,7 +908,7 @@ Write-Host @"
 ╔═══════════════════════════════════════════════════════════════╗
 ║          Attijari AI - MVP Sprint Jira Setup Script           ║
 ╠═══════════════════════════════════════════════════════════════╣
-║  Tech Stack: Flask, React, PostgreSQL, Qdrant, Ollama, vLLM   ║
+║  Tech Stack: Flask, React, PostgreSQL, Qdrant, Ollama, LLMVerse   ║
 ╚═══════════════════════════════════════════════════════════════╝
 
 "@ -ForegroundColor Cyan

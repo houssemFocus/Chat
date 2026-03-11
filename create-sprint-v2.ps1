@@ -48,7 +48,7 @@ $v2Stories = @(
     @{ Epic = "Agentic-Mode"; Summary = "Agentic Mode Memory and Context Management"; Description = "Implement long-term memory and context window management for agentic conversations, allowing agents to remember previous interactions and maintain state." }
     
     # Epic: GPU Optimization
-    @{ Epic = "GPU-Optimization"; Summary = "GPU Inference Optimization for vLLM"; Description = "Optimize vLLM configuration for maximum GPU utilization including batch processing, tensor parallelism, and memory management for NVIDIA GPUs." }
+    @{ Epic = "GPU-Optimization"; Summary = "GPU Inference Optimization for LLMVerse"; Description = "Optimize LLMVerse configuration for maximum GPU utilization including batch processing, tensor parallelism, and memory management for NVIDIA GPUs." }
     @{ Epic = "GPU-Optimization"; Summary = "Multi-GPU Load Balancing"; Description = "Implement load balancing across multiple GPUs for high-throughput inference, with automatic failover and resource allocation." }
     @{ Epic = "GPU-Optimization"; Summary = "GPU Memory Management and Caching"; Description = "Implement KV-cache optimization, memory pooling, and dynamic batch sizing to maximize GPU memory efficiency and reduce latency." }
     

@@ -18,7 +18,7 @@ Write-Host "`n=== ORGANIZING V2 EPICS ===" -ForegroundColor Cyan
 $v2Epics = @(
     @{ Name = "Frontend Adaptation V2"; Desc = "V2 Frontend updates: UI/UX improvements, performance optimization, and new component integration"; Stories = @("ATJAI-39", "ATJAI-40", "ATJAI-41") }
     @{ Name = "Agentic Mode V2"; Desc = "Enhanced autonomous AI agent with improved tool usage, memory management, and multi-step reasoning"; Stories = @("ATJAI-42", "ATJAI-43", "ATJAI-44") }
-    @{ Name = "GPU Optimization"; Desc = "GPU inference optimization for vLLM: multi-GPU support, memory management, and performance tuning"; Stories = @("ATJAI-45", "ATJAI-46", "ATJAI-47") }
+    @{ Name = "GPU Optimization"; Desc = "GPU inference optimization for LLMVerse: multi-GPU support, memory management, and performance tuning"; Stories = @("ATJAI-45", "ATJAI-46", "ATJAI-47") }
     @{ Name = "RAG Architecture V2"; Desc = "Advanced RAG with Graph RAG, Hybrid search, and Banque Centrale circulaire integration"; Stories = @("ATJAI-48", "ATJAI-49", "ATJAI-50", "ATJAI-51", "ATJAI-52") }
 )
 

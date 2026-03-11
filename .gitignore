@@ -62,3 +62,8 @@ frontend/certs/
 # User uploaded files
 backend/user_files/
 
+# Generated files
+*.pdf
+*.xlsx
+*.docx
+
