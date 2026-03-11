@@ -11,6 +11,7 @@ interface SidebarProps {
   onOpenFileManager: () => void;
   onCloseFileManager: () => void;
   miniVerseSection?: ReactNode;
+  isNavigationBlocked?: boolean;
 }
 
 const MIN_SIDEBAR_WIDTH = 180;
@@ -18,7 +19,7 @@ const MAX_SIDEBAR_WIDTH = 500;
 const DEFAULT_SIDEBAR_WIDTH = 260;
 const COLLAPSED_WIDTH = 0;
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, miniVerseSection }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, miniVerseSection, isNavigationBlocked }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -161,6 +162,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
   };
 
   const handleSelectConversation = (id: string) => {
+    if (isNavigationBlocked) return;
     onCloseFileManager(); // Close file manager when switching to a conversation
     clearMiniVerse(null); // Clear Mini Verse selection to show regular chat
     selectConversation(id);
@@ -260,7 +262,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
 
       <div
         ref={sidebarRef}
-        className={`sidebar ${isMobileOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''} ${isResizing ? 'resizing' : ''}`}
+        className={`sidebar ${isMobileOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''} ${isResizing ? 'resizing' : ''} ${isNavigationBlocked ? 'navigation-blocked' : ''}`}
         style={!isMobile ? { width: actualWidth } : undefined}
       >
         <div className="sidebar-header">
@@ -288,16 +290,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
           <div className="new-chat-buttons">
             <button
               className="new-chat-button"
-              onClick={() => { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); }}
+              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); } }}
               title={t.newChat}
+              disabled={isNavigationBlocked}
             >
               <MessageSquarePlus size={20} />
               <span>{t.newChat}</span>
             </button>
             <button
               className="new-temp-chat-button"
-              onClick={() => { clearMiniVerse(null); createNewTemporaryConversation(); closeMobileSidebar(); }}
+              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewTemporaryConversation(); closeMobileSidebar(); } }}
               title={t.newTemporaryChat}
+              disabled={isNavigationBlocked}
             >
               <Clock size={20} />
             </button>
@@ -352,11 +356,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
         {miniVerseSection}
 
         <div className="sidebar-footer">
-          <button className="settings-button" onClick={() => { onOpenFileManager(); closeMobileSidebar(); }}>
+          <button className="settings-button" onClick={() => { if (!isNavigationBlocked) { onOpenFileManager(); closeMobileSidebar(); } }} disabled={isNavigationBlocked}>
             <FolderOpen size={20} />
             <span>{t.myFiles}</span>
           </button>
-          <button className="settings-button" onClick={() => { onOpenSettings(); closeMobileSidebar(); }}>
+          <button className="settings-button" onClick={() => { if (!isNavigationBlocked) { onOpenSettings(); closeMobileSidebar(); } }} disabled={isNavigationBlocked}>
             <SettingsIcon size={20} />
             <span>{t.settings}</span>
           </button>

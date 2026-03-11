@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import Dict, Any, Optional, Tuple
 from io import BytesIO
 
+# Database integration
+from database_pg import GeneratedFileDatabase
+
 # DOCX generation
 from docx import Document as DocxDocument
 from docx.shared import Pt, Inches, RGBColor
@@ -32,59 +35,10 @@ FILE_EXPIRATION_SECONDS = 86400
 class DocumentGenerator:
     """Generates documents in various formats from markdown content."""
 
-    # In-memory cache of file metadata (loaded from disk)
-    _file_registry: Dict[str, Dict[str, Any]] = {}
-    _registry_loaded: bool = False
-    _lock = threading.Lock()
-    
     @staticmethod
     def _ensure_directory():
         """Ensure the generated files directory exists."""
         Path(GENERATED_FILES_DIR).mkdir(parents=True, exist_ok=True)
-
-    @classmethod
-    def _load_registry(cls, force: bool = False):
-        """Load the file registry from disk."""
-        if cls._registry_loaded and not force:
-            return
-
-        cls._ensure_directory()
-
-        if os.path.exists(REGISTRY_FILE):
-            try:
-                with open(REGISTRY_FILE, 'r') as f:
-                    content = f.read().strip()
-                    if content:
-                        cls._file_registry = json.loads(content)
-                    else:
-                        cls._file_registry = {}
-            except (json.JSONDecodeError, Exception) as e:
-                print(f"Error loading file registry: {e}")
-                # Don't overwrite registry on load error; keep what's in memory
-                if not cls._file_registry:
-                    cls._file_registry = {}
-        else:
-            cls._file_registry = {}
-
-        cls._registry_loaded = True
-
-    @classmethod
-    def _save_registry(cls):
-        """Save the file registry to disk with thread safety."""
-        cls._ensure_directory()
-        try:
-            with cls._lock:
-                # Write to temp file first, then rename for atomicity
-                temp_file = REGISTRY_FILE + '.tmp'
-                with open(temp_file, 'w') as f:
-                    json.dump(cls._file_registry, f, indent=2)
-                # Atomic replace (on POSIX; on Windows this may not be truly atomic but safer)
-                if os.path.exists(REGISTRY_FILE):
-                    os.replace(temp_file, REGISTRY_FILE)
-                else:
-                    os.rename(temp_file, REGISTRY_FILE)
-        except Exception as e:
-            print(f"Error saving file registry: {e}")
     
     @staticmethod
     def _generate_filename(title: str, format: str) -> str:
@@ -98,28 +52,18 @@ class DocumentGenerator:
     
     @classmethod
     def _cleanup_expired_files(cls):
-        """Remove expired files from storage."""
-        cls._load_registry()
-
-        current_time = time.time()
-        expired_ids = []
-
-        for file_id, meta in cls._file_registry.items():
-            if current_time - meta.get('created_at', 0) > FILE_EXPIRATION_SECONDS:
-                # Delete the file
-                file_path = meta.get('path')
+        """Remove expired files from storage and database."""
+        try:
+            expired_paths = GeneratedFileDatabase.cleanup_expired_files(FILE_EXPIRATION_SECONDS)
+            
+            for file_path in expired_paths:
                 if file_path and os.path.exists(file_path):
                     try:
                         os.remove(file_path)
                     except Exception as e:
-                        print(f"Error removing expired file: {e}")
-                expired_ids.append(file_id)
-
-        # Remove from registry
-        if expired_ids:
-            for file_id in expired_ids:
-                del cls._file_registry[file_id]
-            cls._save_registry()
+                        print(f"[DocumentGenerator] Error removing expired file {file_path}: {e}")
+        except Exception as e:
+            print(f"[DocumentGenerator] Error during cleanup: {e}")
     
     @staticmethod
     def _markdown_to_plain_text(markdown_content: str) -> str:
@@ -145,10 +89,34 @@ class DocumentGenerator:
         return text
     
     @classmethod
-    def generate_txt(cls, content: str, title: str) -> Tuple[str, str, str]:
+    def _save_to_db(cls, file_id: str, file_path: str, filename: str, file_format: str):
+        """Helper to read file from disk and save metadata + content to DB."""
+        # Ensure file is written to disk before reading for DB (sync for slow storage)
+        time.sleep(0.1)
+        
+        file_content = None
+        try:
+            with open(file_path, 'rb') as f:
+                file_content = f.read()
+                print(f"[DocumentGenerator] Captured {len(file_content)} bytes for DB storage ({file_id})")
+        except Exception as e:
+            print(f"[DocumentGenerator] Error reading file for DB storage: {e}")
+
+        # Always save to DB (even if content read failed, metadata is still useful)
+        GeneratedFileDatabase.save_file(
+            file_id=file_id,
+            file_path=file_path,
+            filename=filename,
+            file_format=file_format,
+            file_size=os.path.getsize(file_path) if os.path.exists(file_path) else 0,
+            file_content=file_content
+        )
+
+    @classmethod
+    def generate_txt(cls, content: str, title: str) -> Tuple[str, str]:
         """
         Generate a TXT file from content.
-        Returns: (file_id, filename, download_url)
+        Returns: (file_id, filename)
         """
         cls._ensure_directory()
         cls._cleanup_expired_files()
@@ -166,22 +134,15 @@ class DocumentGenerator:
             f.write(full_content)
 
         file_id = uuid.uuid4().hex
-        cls._file_registry[file_id] = {
-            'path': file_path,
-            'filename': filename,
-            'format': 'txt',
-            'created_at': time.time(),
-            'size': os.path.getsize(file_path)
-        }
-        cls._save_registry()
+        cls._save_to_db(file_id, file_path, filename, 'txt')
 
-        return file_id, filename, f"/api/download/{file_id}"
+        return file_id, filename
 
     @classmethod
-    def generate_docx(cls, content: str, title: str) -> Tuple[str, str, str]:
+    def generate_docx(cls, content: str, title: str) -> Tuple[str, str]:
         """
         Generate a DOCX file from markdown content.
-        Returns: (file_id, filename, download_url)
+        Returns: (file_id, filename)
         """
         DocumentGenerator._ensure_directory()
         DocumentGenerator._cleanup_expired_files()
@@ -207,16 +168,9 @@ class DocumentGenerator:
         doc.save(file_path)
         
         file_id = uuid.uuid4().hex
-        cls._file_registry[file_id] = {
-            'path': file_path,
-            'filename': filename,
-            'format': 'docx',
-            'created_at': time.time(),
-            'size': os.path.getsize(file_path)
-        }
-        cls._save_registry()
+        cls._save_to_db(file_id, file_path, filename, 'docx')
 
-        return file_id, filename, f"/api/download/{file_id}"
+        return file_id, filename
 
     @staticmethod
     def _add_markdown_to_docx(doc: DocxDocument, content: str):
@@ -304,10 +258,10 @@ class DocumentGenerator:
                 paragraph.add_run(part)
 
     @classmethod
-    def generate_pdf(cls, content: str, title: str) -> Tuple[str, str, str]:
+    def generate_pdf(cls, content: str, title: str) -> Tuple[str, str]:
         """
         Generate a professional PDF file from markdown content using reportlab.
-        Returns: (file_id, filename, download_url)
+        Returns: (file_id, filename)
         """
         cls._ensure_directory()
         cls._cleanup_expired_files()
@@ -480,10 +434,85 @@ class DocumentGenerator:
             blockquote_lines = []
             list_items = []
             in_list = False
+            
+            # Table accumulation
+            in_table = False
+            table_rows = []
+
+            def flush_table(rows, story_list):
+                if not rows:
+                    return
+                
+                # Split and clean data
+                parsed_rows = []
+                for row_str in rows:
+                    # Remove leading/trailing | and split
+                    cells = [c.strip() for c in row_str.strip().strip('|').split('|')]
+                    parsed_rows.append(cells)
+                
+                if len(parsed_rows) < 2: # At least header and divider
+                    for row_str in rows:
+                        story_list.append(Paragraph(cls._format_inline_markdown(cls._escape_html(row_str)), body_style))
+                    return
+
+                # Detect header divider (e.g., |---|---|)
+                has_divider = all(all(c in '-: ' for c in cell) and cell.strip('-').count(':') <= 2 for cell in parsed_rows[1] if cell)
+                
+                data = []
+                if has_divider:
+                    # Markdown table with header
+                    header_cells = [Paragraph(f"<b>{cls._format_inline_markdown(cls._escape_html(c))}</b>", 
+                                            ParagraphStyle('TableHeader', parent=body_style, textColor=white, alignment=TA_CENTER)) 
+                                   for c in parsed_rows[0]]
+                    data.append(header_cells)
+                    # Skip divider row
+                    for row in parsed_rows[2:]:
+                        data.append([Paragraph(cls._format_inline_markdown(cls._escape_html(c)), body_style) for c in row])
+                else:
+                    # Generic table
+                    for row in parsed_rows:
+                        data.append([Paragraph(cls._format_inline_markdown(cls._escape_html(c)), body_style) for c in row])
+
+                if not data:
+                    return
+
+                # Calculate column widths
+                num_cols = max(len(row) for row in data)
+                avail_width = 7.0 * inch # (8.5 - 0.75 - 0.75)
+                col_width = avail_width / num_cols
+                
+                t = Table(data, colWidths=[col_width] * num_cols, repeatRows=1)
+                
+                # Professional table styling
+                t_style = [
+                    ('GRID', (0, 0), (-1, -1), 0.5, grey),
+                    ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 6),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+                    ('TOPPADDING', (0, 0), (-1, -1), 4),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                ]
+                
+                if has_divider:
+                    t_style.append(('BACKGROUND', (0, 0), (-1, 0), PRIMARY_COLOR))
+                    # Alternate row colors
+                    for r in range(1, len(data)):
+                        if r % 2 == 0:
+                            t_style.append(('BACKGROUND', (0, r), (-1, r), HexColor('#f9fafb')))
+                
+                t.setStyle(TableStyle(t_style))
+                story_list.append(Spacer(1, 0.1*inch))
+                story_list.append(t)
+                story_list.append(Spacer(1, 0.15*inch))
 
             for i, line in enumerate(lines):
                 # Handle code blocks
                 if line.startswith('```'):
+                    if in_table:
+                        flush_table(table_rows, story)
+                        table_rows = []
+                        in_table = False
+                        
                     if in_code_block:
                         # End code block
                         if code_lines:
@@ -514,6 +543,16 @@ class DocumentGenerator:
                 if in_code_block:
                     code_lines.append(line)
                     continue
+
+                # Handle tables
+                if not in_code_block and line.strip().startswith('|') and line.strip().endswith('|'):
+                    in_table = True
+                    table_rows.append(line.strip())
+                    continue
+                elif in_table:
+                    flush_table(table_rows, story)
+                    table_rows = []
+                    in_table = False
 
                 # Handle blockquotes
                 if line.startswith('>'):
@@ -599,6 +638,10 @@ class DocumentGenerator:
                     # Empty line - add small spacer
                     story.append(Spacer(1, 0.1*inch))
 
+            # Flush any remaining table rows
+            if table_rows:
+                flush_table(table_rows, story)
+
             # Flush any remaining list items
             if list_items:
                 story.append(cls._create_list(list_items, bullet_style))
@@ -623,30 +666,31 @@ class DocumentGenerator:
             file_path = txt_path
 
         file_id = uuid.uuid4().hex
-        cls._file_registry[file_id] = {
-            'path': file_path,
-            'filename': filename,
-            'format': 'pdf' if file_path.endswith('.pdf') else 'txt',
-            'created_at': time.time(),
-            'size': os.path.getsize(file_path)
-        }
-        cls._save_registry()
+        cls._save_to_db(file_id, file_path, filename, 'pdf' if file_path.endswith('.pdf') else 'txt')
 
-        return file_id, filename, f"/api/download/{file_id}"
+        return file_id, filename
 
     @staticmethod
     def _format_inline_markdown(text: str) -> str:
-        """Convert inline markdown to ReportLab XML tags."""
-        # Bold: **text** or __text__
+        """Convert inline markdown to ReportLab XML tags safely handling nested tags."""
+        # 1. Handle triple symbols first (bold + italic) to prevent mismatching
+        text = re.sub(r'\*\*\*(.+?)\*\*\*', r'<b><i>\1</i></b>', text)
+        text = re.sub(r'___(.+?)___', r'<b><i>\1</i></b>', text)
+        
+        # 2. Handle double symbols (bold)
         text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
         text = re.sub(r'__(.+?)__', r'<b>\1</b>', text)
-        # Italic: *text* or _text_
-        text = re.sub(r'\*([^*]+?)\*', r'<i>\1</i>', text)
-        text = re.sub(r'_([^_]+?)_', r'<i>\1</i>', text)
-        # Inline code: `code`
+        
+        # 3. Handle single symbols (italic) - exclude < > to prevent matching across tags
+        text = re.sub(r'\*([^*<>]+?)\*', r'<i>\1</i>', text)
+        text = re.sub(r'_([^_<>]+?)_', r'<i>\1</i>', text)
+        
+        # 4. Inline code: `code`
         text = re.sub(r'`([^`]+)`', r'<font name="Courier" size="9" color="#dc2626">\1</font>', text)
-        # Links: [text](url) - just show the text
+        
+        # 5. Links: [text](url) - just show the text as underlined
         text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'<u>\1</u>', text)
+        
         return text
 
     @staticmethod
@@ -681,10 +725,10 @@ class DocumentGenerator:
         return text
 
     @classmethod
-    def generate_excel(cls, data_json: str, title: str) -> Tuple[str, str, str]:
+    def generate_excel(cls, data_json: str, title: str) -> Tuple[str, str]:
         """
         Generate an Excel file from JSON data.
-        Returns: (file_id, filename, download_url)
+        Returns: (file_id, filename)
         """
         import pandas as pd
         cls._ensure_directory()
@@ -702,28 +746,17 @@ class DocumentGenerator:
             raise e
 
         file_id = uuid.uuid4().hex
-        cls._file_registry[file_id] = {
-            'path': file_path,
-            'filename': filename,
-            'format': 'xlsx',
-            'created_at': time.time(),
-            'size': os.path.getsize(file_path)
-        }
-        cls._save_registry()
+        cls._save_to_db(file_id, file_path, filename, 'xlsx')
 
-        return file_id, filename, f"/api/download/{file_id}"
+        return file_id, filename
 
     @classmethod
     def get_file(cls, file_id: str) -> Optional[Dict[str, Any]]:
-        """Get file metadata by ID. Always reloads from disk for freshness."""
-        # Always reload from disk to ensure we have the latest data
-        # This prevents stale in-memory cache issues
-        cls._load_registry(force=True)
-
-        file_info = cls._file_registry.get(file_id)
+        """Get file metadata by ID from the database."""
+        file_info = GeneratedFileDatabase.get_file(file_id)
 
         if not file_info:
-            print(f"[DocumentGenerator] File ID '{file_id}' not found in registry ({len(cls._file_registry)} entries)")
+            print(f"[DocumentGenerator] File ID '{file_id}' not found in database registry")
             return None
 
         # Check if file has expired (24h)
@@ -731,30 +764,23 @@ class DocumentGenerator:
         current_time = time.time()
         if current_time - created_at > FILE_EXPIRATION_SECONDS:
             print(f"[DocumentGenerator] File '{file_id}' has expired (age: {(current_time - created_at) / 3600:.1f}h)")
-            # Remove from registry
-            del cls._file_registry[file_id]
-            cls._save_registry()
-            return None
-
-        # Verify file still exists on disk
-        file_path = file_info.get('path')
-        if not file_path or not os.path.exists(file_path):
-            print(f"[DocumentGenerator] File '{file_id}' not found on disk at: {file_path}")
-            # Try to reconstruct the path from GENERATED_FILES_DIR + filename
-            filename = file_info.get('filename', '')
-            alt_path = os.path.join(GENERATED_FILES_DIR, filename)
-            if filename and os.path.exists(alt_path):
-                print(f"[DocumentGenerator] Found file at alternate path: {alt_path}")
-                file_info['path'] = alt_path
-                cls._file_registry[file_id]['path'] = alt_path
-                cls._save_registry()
-                return file_info
-            # File truly doesn't exist
-            del cls._file_registry[file_id]
-            cls._save_registry()
+            GeneratedFileDatabase.delete_file(file_id)
             return None
 
         return file_info
+
+    @classmethod
+    def delete_file(cls, file_id: str):
+        """Delete a file from disk and database registry."""
+        file_info = GeneratedFileDatabase.get_file(file_id)
+        if file_info:
+            file_path = file_info.get('path')
+            if file_path and os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except Exception as e:
+                    print(f"[DocumentGenerator] Error removing file: {e}")
+            GeneratedFileDatabase.delete_file(file_id)
 
     @staticmethod
     def generate_document(content: str, title: str, format: str = 'pdf') -> Dict[str, Any]:
@@ -767,25 +793,24 @@ class DocumentGenerator:
             format: The output format (pdf, docx, txt)
 
         Returns:
-            Dictionary with file_id, filename, download_url, and format
+            Dictionary with file_id, filename, and format
         """
         format = format.lower()
 
         if format == 'pdf':
-            file_id, filename, url = DocumentGenerator.generate_pdf(content, title)
+            file_id, filename = DocumentGenerator.generate_pdf(content, title)
         elif format in ('docx', 'doc'):
-            file_id, filename, url = DocumentGenerator.generate_docx(content, title)
+            file_id, filename = DocumentGenerator.generate_docx(content, title)
         elif format == 'txt':
-            file_id, filename, url = DocumentGenerator.generate_txt(content, title)
+            file_id, filename = DocumentGenerator.generate_txt(content, title)
         elif format in ('xlsx', 'excel'):
-            file_id, filename, url = DocumentGenerator.generate_excel(content, title)
+            file_id, filename = DocumentGenerator.generate_excel(content, title)
         else:
             raise ValueError(f"Unsupported format: {format}. Use pdf, docx, txt, or xlsx.")
 
         return {
             'file_id': file_id,
             'filename': filename,
-            'download_url': url,
             'format': format,
             'message': f"Document generated successfully as {filename}."
         }

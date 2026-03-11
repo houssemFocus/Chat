@@ -69,7 +69,7 @@ export interface VisionSettings {
 
 // Global LLM settings (LLMVerse - fixed model, only temperature configurable)
 export interface GlobalLLMSettings {
-  model: string;               // Fixed LLMVerse model (Qwen3-32B-Q4_K_M)
+  model: string;               // Fixed LLMVerse model (Qwen3.5-35B-A3B-Q4_K_M.gguf)
   llmverse_base_url: string;   // LLMVerse server URL
   temperature: number;
   vision_model?: string;       // Ollama vision model for images

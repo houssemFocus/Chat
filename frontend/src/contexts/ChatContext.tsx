@@ -30,7 +30,7 @@ const STORAGE_KEYS = {
 const DEFAULT_SETTINGS: Settings = {
   apiKey: '',  // No API key needed for local Ollama
   baseUrl: 'http://localhost:11434',
-  model: 'Qwen3-32B-Q4_K_M',  // Fixed LLMVerse model
+  model: 'Qwen3.5-35B-A3B-Q4_K_M.gguf',  // Fixed LLMVerse model
   theme: 'light',
   language: 'fr', // Default: French
   webSearch: false,
@@ -142,7 +142,7 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           // Apply global LLM settings to local settings
           setSettings(prev => ({
             ...prev,
-            model: data.model || 'Qwen3-32B-Q4_K_M',
+            model: data.model || 'Qwen3.5-35B-A3B-Q4_K_M.gguf',
             temperature: data.temperature ?? 0.3
           }));
         }
@@ -689,6 +689,15 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return;
     }
 
+    // Check if the conversation is temporary - if so, skip saving to backend
+    // Use ref to get the LATEST conversations state to avoid stale closure issues
+    const latestConversations = conversationsRef.current;
+    const conversation = latestConversations.find(c => c.id === conversationId);
+    if (conversation?.isTemporary) {
+      console.log('Skipping backend save - conversation is temporary:', conversationId);
+      return;
+    }
+
     try {
       await fetch(`/api/conversations/${conversationId}/messages`, getFetchOptions({
         method: 'POST',
@@ -914,6 +923,7 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           displayContent: message.displayContent,
           attachments: message.attachments || [],
           thinking: message.thinking,
+          toolUsages: message.toolUsages,
         }),
       }));
       console.log('Message saved to backend:', message.id);

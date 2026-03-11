@@ -20,7 +20,8 @@ body:has(.auth-container) {
   align-items: center;
   justify-content: center;
   position: relative;
-  background: transparent; /* Transparent to show video background */
+  background: transparent;
+  /* Transparent to show video background */
   padding: 20px 0;
   width: 100%;
 }
@@ -34,7 +35,8 @@ body:has(.auth-container) {
   height: 100vh;
   overflow: hidden;
   z-index: -1;
-  background: #1B3A5F; /* Fallback color if video fails */
+  background: #1B3A5F;
+  /* Fallback color if video fails */
 }
 
 /* Background Video - Full screen fit */
@@ -56,12 +58,10 @@ body:has(.auth-container) {
   left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(
-    135deg,
-    rgba(27, 58, 95, 0.3) 0%,
-    rgba(27, 58, 95, 0.2) 50%,
-    rgba(44, 82, 130, 0.2) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(27, 58, 95, 0.3) 0%,
+      rgba(27, 58, 95, 0.2) 50%,
+      rgba(44, 82, 130, 0.2) 100%);
 }
 
 /* Main Content */
@@ -96,8 +96,15 @@ body:has(.auth-container) {
 }
 
 @keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-50px); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(-50px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .brand-logo {
@@ -111,7 +118,8 @@ body:has(.auth-container) {
   position: relative;
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, #F7941D 0%, #F15A24 100%); /* Attijari Orange gradient */
+  background: linear-gradient(135deg, #F7941D 0%, #F15A24 100%);
+  /* Attijari Orange gradient */
   border-radius: 20px;
   display: flex;
   align-items: center;
@@ -161,16 +169,20 @@ body:has(.auth-container) {
   position: absolute;
   top: -8px;
   right: -8px;
-  color: #F7941D; /* Attijari Orange for sparkle */
+  color: #F7941D;
+  /* Attijari Orange for sparkle */
   animation: sparkle 2s ease-in-out infinite;
   filter: drop-shadow(0 0 8px rgba(247, 148, 29, 0.6));
 }
 
 @keyframes pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(1);
     box-shadow: 0 10px 40px rgba(247, 148, 29, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
   }
+
   50% {
     transform: scale(1.05);
     box-shadow: 0 15px 50px rgba(247, 148, 29, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
@@ -178,14 +190,24 @@ body:has(.auth-container) {
 }
 
 @keyframes sparkle {
-  0%, 100% { transform: rotate(0deg) scale(1); opacity: 1; }
-  50% { transform: rotate(180deg) scale(1.2); opacity: 0.8; }
+
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.2);
+    opacity: 0.8;
+  }
 }
 
 .brand-title {
   font-size: 48px;
   font-weight: 800;
-  background: linear-gradient(135deg, #fff 0%, #FDB347 50%, #F7941D 100%); /* White to Light Orange to Attijari Orange */
+  background: linear-gradient(135deg, #fff 0%, #FDB347 50%, #F7941D 100%);
+  /* White to Light Orange to Attijari Orange */
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -209,8 +231,15 @@ body:has(.auth-container) {
 }
 
 @keyframes glow {
-  0%, 100% { filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.3)); }
-  50% { filter: drop-shadow(0 0 30px rgba(255, 255, 255, 0.5)); }
+
+  0%,
+  100% {
+    filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.3));
+  }
+
+  50% {
+    filter: drop-shadow(0 0 30px rgba(255, 255, 255, 0.5));
+  }
 }
 
 .tagline-highlight {
@@ -241,13 +270,28 @@ body:has(.auth-container) {
   animation: fadeInUp 0.6s ease-out backwards;
 }
 
-.feature-item:nth-child(1) { animation-delay: 0.2s; }
-.feature-item:nth-child(2) { animation-delay: 0.4s; }
-.feature-item:nth-child(3) { animation-delay: 0.6s; }
+.feature-item:nth-child(1) {
+  animation-delay: 0.2s;
+}
+
+.feature-item:nth-child(2) {
+  animation-delay: 0.4s;
+}
+
+.feature-item:nth-child(3) {
+  animation-delay: 0.6s;
+}
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .feature-item:hover {
@@ -259,7 +303,8 @@ body:has(.auth-container) {
 .feature-icon {
   width: 48px;
   height: 48px;
-  background: linear-gradient(135deg, rgba(247, 148, 29, 0.2) 0%, rgba(241, 90, 36, 0.2) 100%); /* Attijari Orange gradient */
+  background: linear-gradient(135deg, rgba(247, 148, 29, 0.2) 0%, rgba(241, 90, 36, 0.2) 100%);
+  /* Attijari Orange gradient */
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -268,7 +313,8 @@ body:has(.auth-container) {
 }
 
 .feature-icon svg {
-  color: #F7941D; /* Attijari Orange for icons */
+  color: #F7941D;
+  /* Attijari Orange for icons */
 }
 
 .feature-text h3 {
@@ -295,8 +341,15 @@ body:has(.auth-container) {
 }
 
 @keyframes slideInRight {
-  from { opacity: 0; transform: translateX(50px); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(50px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .auth-card {
@@ -326,13 +379,15 @@ body:has(.auth-container) {
 .auth-title {
   font-size: 32px;
   font-weight: 800;
-  color: #1B3A5F; /* Attijari Navy */
+  color: #1B3A5F;
+  /* Attijari Navy */
   margin: 0;
 }
 
 .auth-subtitle {
   font-size: 15px;
-  color: #4b5563; /* Medium gray for better readability */
+  color: #4b5563;
+  /* Medium gray for better readability */
   margin: 0;
   font-weight: 500;
 }
@@ -353,15 +408,15 @@ body:has(.auth-container) {
 .form-group label,
 .form-label {
   font-size: 14px;
-  font-weight: 600;
-  color: #000000; /* Black for better readability */
+  font-weight: 700;
+  color: #000000 !important;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .form-label svg {
-  color: #000000; /* Black icons */
+  color: #000000 !important;
 }
 
 .input-wrapper {
@@ -373,13 +428,15 @@ body:has(.auth-container) {
 .input-icon {
   position: absolute;
   left: 16px;
-  color: #6b7280; /* Gray icon color */
+  color: #6b7280;
+  /* Gray icon color */
   pointer-events: none;
   transition: color 0.3s ease;
 }
 
 .input-wrapper:focus-within .input-icon {
-  color: #F7941D; /* Attijari Orange */
+  color: #F7941D;
+  /* Attijari Orange */
 }
 
 .input-with-icon {
@@ -391,18 +448,20 @@ body:has(.auth-container) {
   background: white;
   transition: all 0.3s ease;
   font-family: inherit;
-  color: #1f2937; /* Dark gray text for input */
+  color: #000000 !important;
+  /* Pure black text for input */
   font-weight: 500;
 }
 
 .input-with-icon::placeholder {
-  color: #000000; /* Black placeholder */
-  opacity: 1;
+  color: #000000 !important;
+  opacity: 1 !important;
 }
 
 .input-with-icon:focus {
   outline: none;
-  border-color: #F7941D; /* Attijari Orange */
+  border-color: #F7941D;
+  /* Attijari Orange */
   box-shadow: 0 0 0 4px rgba(247, 148, 29, 0.15);
   transform: translateY(-2px);
 }
@@ -425,22 +484,24 @@ body:has(.auth-container) {
   background: white;
   transition: all 0.3s ease;
   font-family: inherit;
-  color: #1f2937; /* Dark gray text for input */
+  color: #000000 !important;
+  /* Pure black text for input */
   font-weight: 500;
 }
 
 .form-group input:not(.input-with-icon)::placeholder,
 .form-group input[type="text"]::placeholder,
 .form-group input[type="password"]::placeholder {
-  color: #000000; /* Black placeholder */
-  opacity: 1;
+  color: #000000 !important;
+  opacity: 1 !important;
 }
 
 .form-group input:not(.input-with-icon):focus,
 .form-group input[type="text"]:focus,
 .form-group input[type="password"]:focus {
   outline: none;
-  border-color: #F7941D; /* Attijari Orange */
+  border-color: #F7941D;
+  /* Attijari Orange */
   box-shadow: 0 0 0 4px rgba(247, 148, 29, 0.15);
   transform: translateY(-2px);
 }
@@ -452,7 +513,8 @@ body:has(.auth-container) {
   font-size: 16px;
   font-weight: 600;
   color: white;
-  background: linear-gradient(135deg, #F15A24 0%, #F7941D 100%); /* Attijari Orange gradient */
+  background: linear-gradient(135deg, #F15A24 0%, #F7941D 100%);
+  /* Attijari Orange gradient */
   border: none;
   border-radius: 12px;
   cursor: pointer;
@@ -496,7 +558,9 @@ body:has(.auth-container) {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .auth-secondary-button {
@@ -504,7 +568,8 @@ body:has(.auth-container) {
   padding: 14px;
   font-size: 15px;
   font-weight: 600;
-  color: #1B3A5F; /* Attijari Navy */
+  color: #1B3A5F;
+  /* Attijari Navy */
   background: rgba(27, 58, 95, 0.1);
   border: 2px solid rgba(27, 58, 95, 0.2);
   border-radius: 12px;
@@ -570,9 +635,19 @@ body:has(.auth-container) {
 }
 
 @keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-10px); }
-  75% { transform: translateX(10px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-10px);
+  }
+
+  75% {
+    transform: translateX(10px);
+  }
 }
 
 .error-icon {
@@ -601,7 +676,8 @@ body:has(.auth-container) {
   background: rgba(255, 255, 255, 0.95);
   padding: 0 16px;
   font-size: 13px;
-  color: #4b5563; /* Gray for better readability */
+  color: #4b5563;
+  /* Gray for better readability */
   font-weight: 600;
 }
 
@@ -616,10 +692,12 @@ body:has(.auth-container) {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: linear-gradient(135deg, rgba(27, 58, 95, 0.1) 0%, rgba(44, 82, 130, 0.1) 100%); /* Navy gradient */
+  background: linear-gradient(135deg, rgba(27, 58, 95, 0.1) 0%, rgba(44, 82, 130, 0.1) 100%);
+  /* Navy gradient */
   border-radius: 20px;
   font-size: 13px;
-  color: #1B3A5F; /* Attijari Navy for better contrast */
+  color: #1B3A5F;
+  /* Attijari Navy for better contrast */
   font-weight: 600;
 }
 
@@ -628,8 +706,15 @@ body:has(.auth-container) {
 }
 
 @keyframes shield-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.1); }
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.1);
+  }
 }
 
 /* ============================================
@@ -673,15 +758,18 @@ body:has(.auth-container) {
 
 @media (max-width: 768px) {
   .auth-container {
-    align-items: flex-start; /* Allow content to start from top */
-    padding: 20px 0; /* Add vertical padding */
+    align-items: flex-start;
+    /* Allow content to start from top */
+    padding: 20px 0;
+    /* Add vertical padding */
   }
 
   .auth-content {
     padding: 20px;
     flex-direction: column;
     align-items: stretch;
-    min-height: auto; /* Remove min-height constraint */
+    min-height: auto;
+    /* Remove min-height constraint */
   }
 
   .brand-title {
@@ -704,7 +792,9 @@ body:has(.auth-container) {
     font-size: 26px;
   }
 
-  .orb-1, .orb-2, .orb-3 {
+  .orb-1,
+  .orb-2,
+  .orb-3 {
     width: 300px;
     height: 300px;
   }
@@ -712,12 +802,14 @@ body:has(.auth-container) {
 
 @media (max-width: 480px) {
   .auth-container {
-    padding: 10px 0; /* Reduce padding on small screens */
+    padding: 10px 0;
+    /* Reduce padding on small screens */
   }
 
   .auth-content {
     padding: 15px;
-    gap: 30px; /* Reduce gap between sections */
+    gap: 30px;
+    /* Reduce gap between sections */
   }
 
   .brand-logo {
@@ -759,7 +851,8 @@ body:has(.auth-container) {
   }
 
   .auth-form {
-    gap: 20px; /* Reduce gap between form fields */
+    gap: 20px;
+    /* Reduce gap between form fields */
   }
 }
 
@@ -775,23 +868,27 @@ body:has(.auth-container) {
   margin-top: 8px;
   padding: 8px 12px;
   border-radius: 8px;
-  font-weight: 600; /* Bolder for better visibility */
+  font-weight: 600;
+  /* Bolder for better visibility */
 }
 
 .token-validation.checking {
-  color: #f59e0b; /* Amber for better contrast */
+  color: #f59e0b;
+  /* Amber for better contrast */
   background: rgba(251, 191, 36, 0.15);
   border: 1px solid rgba(251, 191, 36, 0.3);
 }
 
 .token-validation.valid {
-  color: #1B3A5F; /* Attijari Navy for valid state */
+  color: #1B3A5F;
+  /* Attijari Navy for valid state */
   background: rgba(27, 58, 95, 0.15);
   border: 1px solid rgba(27, 58, 95, 0.3);
 }
 
 .token-validation.invalid {
-  color: #f59e0b; /* Amber for invalid state */
+  color: #f59e0b;
+  /* Amber for invalid state */
   background: rgba(245, 158, 11, 0.15);
   border: 1px solid rgba(245, 158, 11, 0.3);
 }
@@ -804,21 +901,24 @@ body:has(.auth-container) {
   background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
   border: 1px solid #fcd34d;
   border-radius: 12px;
-  color: #92400e; /* Dark amber for better readability */
+  color: #92400e;
+  /* Dark amber for better readability */
   font-size: 14px;
   font-weight: 600;
   animation: shake 0.5s ease;
 }
 
 .auth-link {
-  color: #F7941D; /* Attijari Orange for better contrast */
+  color: #F7941D;
+  /* Attijari Orange for better contrast */
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .auth-link:hover {
-  color: #F15A24; /* Deeper orange on hover */
+  color: #F15A24;
+  /* Deeper orange on hover */
   text-decoration: underline;
 }
 
@@ -833,13 +933,15 @@ body:has(.auth-container) {
 .auth-welcome-message p {
   margin: 0;
   font-size: 14px;
-  color: #1f2937; /* Dark gray for better readability */
+  color: #1f2937;
+  /* Dark gray for better readability */
   line-height: 1.6;
   font-weight: 500;
 }
 
 .auth-welcome-message .icon {
-  color: #F7941D; /* Attijari Orange */
+  color: #F7941D;
+  /* Attijari Orange */
 }
 
 /* ============================================
@@ -854,7 +956,8 @@ body:has(.auth-container) {
 
 /* Focus visible for accessibility */
 *:focus-visible {
-  outline: 2px solid #F7941D; /* Attijari Orange */
+  outline: 2px solid #F7941D;
+  /* Attijari Orange */
   outline-offset: 2px;
 }
 
@@ -862,4 +965,3 @@ body:has(.auth-container) {
 html {
   scroll-behavior: smooth;
 }
-

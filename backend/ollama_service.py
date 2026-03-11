@@ -70,7 +70,7 @@ def clear_ollama_clients():
 def ollama_chat_stream(
     messages: List[Dict[str, Any]],
     model: str,
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 4096,
     use_vision: bool = False,
 ) -> Iterator[Dict[str, Any]]:
@@ -87,6 +87,14 @@ def ollama_chat_stream(
     Yields:
         Dictionaries containing response chunks or completion info
     """
+    # Use global temperature if not provided
+    if temperature is None:
+        try:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        except ImportError:
+            temperature = 0.7 # Fallback
+            
     client = get_ollama_vision_client() if use_vision else get_ollama_client()
 
     try:
@@ -124,7 +132,7 @@ def ollama_chat_stream(
 def ollama_chat(
     messages: List[Dict[str, Any]],
     model: str,
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 4096,
     use_vision: bool = False,
 ) -> Dict[str, Any]:
@@ -155,7 +163,7 @@ def ollama_chat(
 def ollama_vision_chat_stream(
     messages: List[Dict[str, Any]],
     model: str,
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 4096,
     enable_thinking: Optional[bool] = None,
 ) -> Iterator[Dict[str, Any]]:
@@ -176,6 +184,14 @@ def ollama_vision_chat_stream(
     Yields:
         Dictionaries containing response chunks or completion info
     """
+    # Use global temperature if not provided
+    if temperature is None:
+        try:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        except ImportError:
+            temperature = 0.7 # Fallback
+            
     # Get vision server configuration
     ollama_url = get_ollama_vision_base_url()
     headers = get_ollama_vision_request_headers()
@@ -317,7 +333,7 @@ def ollama_vision_chat_stream(
 def ollama_vision_chat(
     messages: List[Dict[str, Any]],
     model: str,
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 4096,
 ) -> Dict[str, Any]:
     """Non-streaming vision chat completion using native Ollama API."""

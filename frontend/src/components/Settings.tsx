@@ -21,7 +21,7 @@ export const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
 
   // Global LLM settings (LLMVerse - fixed model, only temperature configurable)
   const [globalLLMSettings, setGlobalLLMSettings] = useState<GlobalLLMSettings>({
-    model: 'Qwen3-32B-Q4_K_M',
+    model: 'Qwen3.5-35B-A3B-Q4_K_M.gguf',
     llmverse_base_url: 'http://172.21.29.3:8000',
     temperature: 0.3
   });
@@ -107,14 +107,14 @@ export const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
       if (response.ok) {
         const data = await response.json();
         setGlobalLLMSettings({
-          model: data.model || 'Qwen3-32B-Q4_K_M',
+          model: data.model || 'Qwen3.5-35B-A3B-Q4_K_M.gguf',
           llmverse_base_url: data.llmverse_base_url || 'http://172.21.29.3:8000',
           temperature: data.temperature ?? 0.3,
           vision_model: data.vision_model
         });
         // Also update local settings to reflect global config
         updateSettings({
-          model: data.model || 'Qwen3-32B-Q4_K_M',
+          model: data.model || 'Qwen3.5-35B-A3B-Q4_K_M.gguf',
           temperature: data.temperature ?? 0.3
         });
       }

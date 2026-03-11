@@ -40,6 +40,7 @@ function MainApp() {
 
   const [currentView, setCurrentView] = useState<AppView>('chat');
   const [editingMiniVerse, setEditingMiniVerse] = useState<MiniVerse | null>(null);
+  const [isNavigationBlocked, setIsNavigationBlocked] = useState(false);
 
   const handleOpenMiniVerseEditor = (mv?: MiniVerse) => {
     setEditingMiniVerse(mv || null);
@@ -49,6 +50,7 @@ function MainApp() {
   const handleCloseMiniVerseEditor = () => {
     setCurrentView('chat');
     setEditingMiniVerse(null);
+    setIsNavigationBlocked(false);
   };
 
   const handleMiniVerseComplete = async (miniVerseId: string) => {
@@ -67,6 +69,7 @@ function MainApp() {
             editMiniVerse={editingMiniVerse}
             onClose={handleCloseMiniVerseEditor}
             onComplete={handleMiniVerseComplete}
+            onBlockingChange={setIsNavigationBlocked}
           />
         );
       default:
@@ -77,11 +80,13 @@ function MainApp() {
   return (
     <div className="app">
       <Sidebar
+        isNavigationBlocked={isNavigationBlocked}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFileManager={() => setCurrentView('fileManager')}
         onCloseFileManager={() => setCurrentView('chat')}
         miniVerseSection={
           <MiniVerseSidebar
+            isNavigationBlocked={isNavigationBlocked}
             onOpenMiniVerseSettings={handleOpenMiniVerseEditor}
             onCreateMiniVerse={() => handleOpenMiniVerseEditor()}
           />

@@ -4,7 +4,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download, Zap, Database, ThumbsUp, ThumbsDown, Wrench, ExternalLink } from 'lucide-react';
+import { Copy, Check, User, Bot, FileText, Image as ImageIcon, Download, Zap, Database, ThumbsUp, ThumbsDown, Wrench, ExternalLink, Brain } from 'lucide-react';
 import { Message } from '../types';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -13,6 +13,7 @@ import { saveAs } from 'file-saver';
 import { ThinkingBlock } from './ThinkingBlock';
 import { useTranslation } from '../i18n';
 import { useNotification } from '../contexts/NotificationContext';
+import { useChat } from '../contexts/ChatContext';
 
 interface ChatMessageProps {
   message: Message;
@@ -23,6 +24,7 @@ interface ChatMessageProps {
 export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conversationId }) => {
   const { t } = useTranslation();
   const { error: showError } = useNotification();
+  const { settings } = useChat();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [showSaveMenu, setShowSaveMenu] = useState(false);
@@ -684,9 +686,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
               </>
             )}
             {message.toolUsages && message.toolUsages.length > 0 && (
-              <div className="agent-tool-usages" style={{ marginBottom: '12px', padding: '8px 12px', backgroundColor: 'rgba(0,0,0,0.03)', borderRadius: '6px', fontSize: '0.85rem' }}>
-                <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', color: '#6b7280' }}>
-                  <Wrench size={14} /> Agent Actions
+              <div className="agent-tool-usages" style={{ marginBottom: '12px', padding: '10px 14px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '10px', fontSize: '0.85rem' }}>
+                <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-color)' }}>
+                  <Wrench size={14} className={message.isStreaming && settings.agenticMode && message.toolUsages.some(t => t.status === 'running') ? 'pulsing' : ''} />
+                  {message.isStreaming && settings.agenticMode && message.toolUsages.some(t => t.status === 'running') ? t.agentWorking : t.summary}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   {message.toolUsages.map((tool, idx) => (
@@ -694,7 +697,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                       <span style={{ color: tool.status === 'running' ? '#3b82f6' : '#10b981' }}>
                         {tool.status === 'running' ? '⏳' : '✓'}
                       </span>
-                      <span style={{ fontFamily: 'monospace', color: '#374151' }}>{tool.name}</span>
+                      <span style={{ fontFamily: 'inter, sans-serif', fontWeight: 500, color: '#374151' }}>
+                        {tool.name === 'generate_pdf' ? 'Generate PDF Document' :
+                          tool.name === 'generate_excel' ? 'Generate Excel Spreadsheet' :
+                            tool.name === 'web_search' ? 'Web Search' :
+                              tool.name === 'fetch_url_content' ? 'Fetch Webpage Content' :
+                                tool.name.replace(/_/g, ' ')}
+                      </span>
                       {tool.input && (
                         <span style={{ color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '300px' }}>
                           ({Object.values(tool.input).map(String).join(', ')})
@@ -702,6 +711,24 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                       )}
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+            {message.isStreaming && settings.agenticMode && (
+              <div className="agent-working-container" style={{ margin: '12px 0 20px 0', maxWidth: '100%', padding: '16px' }}>
+                <div className="agent-working-pulse-bg"></div>
+                <div className="agent-working-animation" style={{ width: '48px', height: '48px', marginBottom: '12px' }}>
+                  <div className="agent-working-circle"></div>
+                  <div className="agent-working-circle-inner"></div>
+                  <Brain size={24} className="agent-working-brain" />
+                </div>
+                <div className="agent-working-text" style={{ fontSize: '13px' }}>
+                  {t.agentWorking}
+                  <div className="agent-working-dots">
+                    <span className="agent-working-dot"></span>
+                    <span className="agent-working-dot"></span>
+                    <span className="agent-working-dot"></span>
+                  </div>
                 </div>
               </div>
             )}
@@ -878,6 +905,63 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
           </div>
         )}
 
+        {/* Standalone Download Button directly from Tool Result, rendered below the message */}
+        {message.role === 'assistant' && !message.isStreaming && message.toolUsages?.map((tool, idx) => {
+          let downloadData = null;
+          if (tool.status === 'complete' && tool.result) {
+            try {
+              let resultObj = tool.result;
+              if (typeof resultObj === 'string') {
+                resultObj = JSON.parse(resultObj as string);
+              }
+              if (typeof resultObj === 'object' && resultObj !== null && 'file_id' in resultObj) {
+                downloadData = resultObj as any;
+              }
+            } catch (e) {
+              // Ignore parse errors
+            }
+          }
+
+          if (downloadData && downloadData.file_id) {
+            const compiledUrl = `/api/download/${downloadData.file_id}`;
+            return (
+              <div key={`download-${idx}`} style={{ marginTop: '16px', marginBottom: '8px' }}>
+                <a
+                  href={compiledUrl}
+                  className="download-link"
+                  onClick={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const response = await fetch(compiledUrl);
+
+                      if (!response.ok) {
+                        showError('File not found or has expired. Please generate it again.');
+                        return;
+                      }
+
+                      const blob = await response.blob();
+                      const downloadUrlObject = window.URL.createObjectURL(blob);
+                      const tempLink = document.createElement('a');
+                      tempLink.href = downloadUrlObject;
+                      tempLink.setAttribute('download', downloadData.filename || 'downloaded_file');
+                      document.body.appendChild(tempLink);
+                      tempLink.click();
+                      tempLink.parentNode?.removeChild(tempLink);
+                      window.URL.revokeObjectURL(downloadUrlObject);
+                    } catch (error) {
+                      console.error('Auto-download error:', error);
+                      showError('Error downloading file. Please try again.');
+                    }
+                  }}
+                >
+                  <Download size={16} />
+                  <span>Télécharger {downloadData.filename || 'le document'}</span>
+                </a>
+              </div>
+            );
+          }
+          return null;
+        })}
 
         {/* Token Usage Display for assistant messages */}
         {message.role === 'assistant' && message.tokenUsage && !message.isStreaming && (

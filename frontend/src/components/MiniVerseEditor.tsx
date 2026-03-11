@@ -17,6 +17,7 @@ interface MiniVerseEditorProps {
   editMiniVerse?: MiniVerse | null;
   onClose: () => void;
   onComplete: (miniVerseId: string) => void;
+  onBlockingChange?: (isBlocking: boolean) => void;
 }
 
 type EditorStep = 'type' | 'content' | 'configure' | 'test';
@@ -25,6 +26,7 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
   editMiniVerse,
   onClose,
   onComplete,
+  onBlockingChange,
 }) => {
   const { createMiniVerse, updateMiniVerse, deleteMiniVerse, uploadDocument, deleteDocument, addUrl, deleteUrl, refreshUrl, selectMiniVerse, currentMiniVerse, enhancePrompt } = useMiniVerse();
   const { settings } = useChat();
@@ -48,6 +50,15 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
 
   // Current step
   const [currentStep, setCurrentStep] = useState<EditorStep>('type');
+
+  // Notify parent about blocking status
+  useEffect(() => {
+    if (onBlockingChange) {
+      // If we're not on the 'type' step, we have selected a type or are editing
+      // and thus we should block navigation
+      onBlockingChange(currentStep !== 'type');
+    }
+  }, [currentStep, onBlockingChange]);
 
   // Form state
   const [name, setName] = useState('');

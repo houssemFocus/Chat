@@ -306,6 +306,7 @@ END OF FILE ${index + 1}: ${file.filename}
         ? {
           messages: messagesToSend,
           model: modelToUse, // Use the selected model for agentic mode
+          temperature: settings.temperature ?? 0.3,
           conversationId: currentConversation?.id,
           userMessageId: userMessage.id, // Pass user message ID for persistence
           assistantMessageId: assistantMessage.id, // Pass assistant message ID to prevent duplicates
@@ -704,39 +705,7 @@ END OF FILE ${index + 1}: ${file.filename}
               />
             ))
           )}
-          {isAgenticProcessing && (
-            <div className="agentic-indicator">
-              <div className="agentic-animation">
-                <div className="agentic-spinner"></div>
-                <div className="agentic-status">
-                  {currentToolUsages.length === 0 ? (
-                    <span className="agentic-label">🤔 Agent thinking...</span>
-                  ) : (
-                    <>
-                      <span className="agentic-label">{t.agentWorking}</span>
-                      {currentToolUsages.map((tool, idx) => (
-                        <div key={idx} className={`tool-status ${tool.status}`}>
-                          <span className="tool-name">🔧 {tool.name}</span>
-                          <span className="tool-status-text">
-                            {tool.status === 'running' ? t.running : `✓ ${t.complete}`}
-                          </span>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-          {isSearching && !isAgenticProcessing && (
-            <div className="web-search-indicator">
-              <div className="search-animation">
-                <div className="search-spinner"></div>
-                <span>{t.searchingTheWeb}</span>
-              </div>
-            </div>
-          )}
-          {isStreaming && !isSearching && !isAgenticProcessing && (
+          {isStreaming && (
             <div className="streaming-indicator">
               <div className="typing-dots">
                 <span></span>
@@ -745,6 +714,34 @@ END OF FILE ${index + 1}: ${file.filename}
               </div>
             </div>
           )}
+          {(() => {
+            // Pre-message indicators (searching/thinking before first message chunk)
+            if (!isStreaming || currentConversation.messages.length > 0) return null;
+
+            if (isAgenticProcessing && currentToolUsages.length === 0) {
+              return (
+                <div className="agentic-indicator">
+                  <div className="agentic-animation">
+                    <div className="agentic-spinner"></div>
+                    <div className="agentic-status">
+                      <span className="agentic-label">{t.agentThinking}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            if (isSearching && !isAgenticProcessing) {
+              return (
+                <div className="web-search-indicator">
+                  <div className="search-animation">
+                    <div className="search-spinner"></div>
+                    <span>{t.searchingTheWeb}</span>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          })()}
           <div ref={messagesEndRef} />
         </div>
 

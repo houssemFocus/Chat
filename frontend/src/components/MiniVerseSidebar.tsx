@@ -9,11 +9,13 @@ import { MiniVerseShareModal } from './MiniVerseShareModal';
 interface MiniVerseSidebarProps {
   onOpenMiniVerseSettings: (miniVerse?: MiniVerse) => void;
   onCreateMiniVerse: () => void;
+  isNavigationBlocked?: boolean;
 }
 
 export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
   onOpenMiniVerseSettings,
   onCreateMiniVerse,
+  isNavigationBlocked,
 }) => {
   const {
     miniVerses,
@@ -120,6 +122,7 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
   }, [expandedMiniVerses, loadConversationsForMiniVerse]);
 
   const handleSelectMiniVerse = async (mv: MiniVerse) => {
+    if (isNavigationBlocked) return;
     await selectMiniVerse(mv.id);
 
     // Always expand and load conversations when selecting a Mini Verse
@@ -229,15 +232,16 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
   };
 
   return (
-    <div className="miniverse-sidebar-section">
+    <div className={`miniverse-sidebar-section ${isNavigationBlocked ? 'navigation-blocked' : ''}`}>
       <div className="miniverse-header">
         <h3>{t.miniVerses}</h3>
         <button
           type="button"
           className="miniverse-add-button"
-          onClick={onCreateMiniVerse}
+          onClick={() => { if (!isNavigationBlocked) onCreateMiniVerse(); }}
           title={t.createMiniVerse}
           aria-label={t.createMiniVerse}
+          disabled={isNavigationBlocked}
         >
           <Plus size={16} />
         </button>
@@ -255,8 +259,9 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                 <button
                   type="button"
                   className="miniverse-create-button"
-                  onClick={onCreateMiniVerse}
+                  onClick={() => { if (!isNavigationBlocked) onCreateMiniVerse(); }}
                   aria-label={t.createMiniVerse}
+                  disabled={isNavigationBlocked}
                 >
                   <Plus size={16} />
                   {t.createMiniVerse}
@@ -315,8 +320,8 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                     <button
                       type="button"
                       className={`miniverse-action-button ${isLoading('newChat', mv.id) ? 'loading' : ''}`}
-                      onClick={(e) => handleNewChat(e, mv.id)}
-                      disabled={isLoading('newChat', mv.id)}
+                      onClick={(e) => { if (!isNavigationBlocked) handleNewChat(e, mv.id); }}
+                      disabled={isLoading('newChat', mv.id) || isNavigationBlocked}
                       title={t.newChat}
                       aria-label={t.newChat}
                       aria-busy={isLoading('newChat', mv.id)}
@@ -329,8 +334,8 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                         <button
                           type="button"
                           className={`miniverse-action-button ${mv.is_shared ? 'shared' : ''} ${isLoading('share', mv.id) ? 'loading' : ''}`}
-                          onClick={(e) => handleToggleShare(e, mv)}
-                          disabled={isLoading('share', mv.id)}
+                          onClick={(e) => { if (!isNavigationBlocked) handleToggleShare(e, mv); }}
+                          disabled={isLoading('share', mv.id) || isNavigationBlocked}
                           title={mv.is_shared ? t.makePrivate : t.shareMiniVerse}
                           aria-label={mv.is_shared ? t.makePrivate : t.shareMiniVerse}
                           aria-pressed={mv.is_shared}
@@ -341,17 +346,18 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                         <button
                           type="button"
                           className="miniverse-action-button"
-                          onClick={(e) => handleEditMiniVerse(e, mv)}
+                          onClick={(e) => { if (!isNavigationBlocked) handleEditMiniVerse(e, mv); }}
                           title={t.settings}
                           aria-label={t.settings}
+                          disabled={isNavigationBlocked}
                         >
                           <SettingsIcon size={14} />
                         </button>
                         <button
                           type="button"
                           className={`miniverse-action-button danger ${isLoading('delete', mv.id) ? 'loading' : ''}`}
-                          onClick={(e) => handleDeleteMiniVerse(e, mv.id)}
-                          disabled={isLoading('delete', mv.id)}
+                          onClick={(e) => { if (!isNavigationBlocked) handleDeleteMiniVerse(e, mv.id); }}
+                          disabled={isLoading('delete', mv.id) || isNavigationBlocked}
                           title={t.delete}
                           aria-label={t.deleteMiniVerse}
                           aria-busy={isLoading('delete', mv.id)}
@@ -365,8 +371,8 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                         <button
                           type="button"
                           className={`miniverse-action-button favorite ${mv.is_favorited ? 'favorited' : ''} ${isLoading('favorite', mv.id) ? 'loading' : ''}`}
-                          onClick={(e) => handleToggleFavorite(e, mv)}
-                          disabled={isLoading('favorite', mv.id)}
+                          onClick={(e) => { if (!isNavigationBlocked) handleToggleFavorite(e, mv); }}
+                          disabled={isLoading('favorite', mv.id) || isNavigationBlocked}
                           title={mv.is_favorited ? t.removeFromFavorites : t.addToFavorites}
                           aria-label={mv.is_favorited ? t.removeFromFavorites : t.addToFavorites}
                           aria-pressed={mv.is_favorited}
@@ -395,11 +401,11 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                           return (
                             <div
                               key={conv.id}
-                              className={`miniverse-conversation-item ${isConvActive ? 'active' : ''}`}
-                              onClick={(e) => { e.stopPropagation(); selectConversation(conv.id, mv.id); }}
-                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); selectConversation(conv.id, mv.id); } }}
+                              className={`miniverse-conversation-item ${isConvActive ? 'active' : ''} ${isNavigationBlocked ? 'disabled' : ''}`}
+                              onClick={(e) => { if (!isNavigationBlocked) { e.stopPropagation(); selectConversation(conv.id, mv.id); } }}
+                              onKeyDown={(e) => { if (!isNavigationBlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); selectConversation(conv.id, mv.id); } }}
                               role="listitem"
-                              tabIndex={0}
+                              tabIndex={isNavigationBlocked ? -1 : 0}
                               aria-selected={isConvActive}
                             >
                               <MessageSquare size={12} aria-hidden="true" />
@@ -408,11 +414,11 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                                 <button
                                   type="button"
                                   className={`conversation-action-button ${sharedConversations.has(conv.id) ? 'shared' : ''} ${isShareLoading ? 'loading' : ''}`}
-                                  disabled={isShareLoading}
+                                  disabled={isShareLoading || isNavigationBlocked}
                                   onClick={async (e) => {
                                     e.stopPropagation();
                                     e.preventDefault();
-                                    if (isShareLoading) return;
+                                    if (isShareLoading || isNavigationBlocked) return;
 
                                     setLoading('shareConv', conv.id, true);
                                     try {
@@ -438,11 +444,11 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                                 <button
                                   type="button"
                                   className={`conversation-action-button danger ${isDeleteLoading ? 'loading' : ''}`}
-                                  disabled={isDeleteLoading}
+                                  disabled={isDeleteLoading || isNavigationBlocked}
                                   onClick={async (e) => {
                                     e.stopPropagation();
                                     e.preventDefault();
-                                    if (isDeleteLoading) return;
+                                    if (isDeleteLoading || isNavigationBlocked) return;
 
                                     const confirmed = await confirm({
                                       title: t.deleteConversationTitle,

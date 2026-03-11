@@ -1,7 +1,7 @@
 """
 Centralized LLM Configuration Module
 Handles LLMVerse API and Ollama configuration.
-LLMVerse is used for inference (fixed model: Qwen3-32B-Q4_K_M).
+LLMVerse is used for inference (fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf).
 Ollama is used for embeddings and vision models.
 Embedding settings are fetched from database (admin configurable).
 """
@@ -10,12 +10,12 @@ import os
 from typing import Optional, Dict, Any
 
 # ==================== LLMVERSE API CONFIGURATION ====================
-# Primary inference backend - Fixed model: Qwen3-32B-Q4_K_M (not changeable)
+# Primary inference backend - Fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf (not changeable)
 
 LLMVERSE_API_HOST = os.getenv("LLMVERSE_API_HOST", "172.21.29.3")
 LLMVERSE_API_PORT = int(os.getenv("LLMVERSE_API_PORT", "8000"))
 LLMVERSE_API_KEY = os.getenv("LLMVERSE_API_KEY", "")
-LLMVERSE_MODEL = "Qwen3-32B-Q4_K_M"  # Fixed model
+LLMVERSE_MODEL = "Qwen3.5-35B-A3B-Q4_K_M.gguf"  # Fixed model
 LLMVERSE_BASE_URL = f"http://{LLMVERSE_API_HOST}:{LLMVERSE_API_PORT}"
 
 # ==================== OLLAMA CONFIGURATION ====================
@@ -48,6 +48,9 @@ OLLAMA_VISION_ENABLE_THINKING = os.getenv("OLLAMA_VISION_ENABLE_THINKING", "true
 
 # Cache for vision settings (cleared when admin updates settings)
 _vision_settings_cache: Optional[Dict[str, Any]] = None
+
+# Cache for LLM settings (cleared when admin updates settings)
+_llm_settings_cache: Optional[Dict[str, Any]] = None
 
 # ==================== EMBEDDING CONFIGURATION ====================
 # Embeddings use Ollama - settings fetched from database (admin configurable)
@@ -203,6 +206,51 @@ def get_ollama_client_kwargs() -> dict:
     return kwargs
 
 
+# ==================== LLM SETTINGS HELPER FUNCTIONS ====================
+
+
+def _get_llm_settings_from_db() -> Dict[str, Any]:
+    """Fetch global LLM settings from database with caching."""
+    global _llm_settings_cache
+
+    if _llm_settings_cache is not None:
+        return _llm_settings_cache
+
+    try:
+        # Import here to avoid circular imports
+        from database_pg import SystemSettingsDatabase
+        settings = SystemSettingsDatabase.get_llm_settings()
+        _llm_settings_cache = settings
+        return settings
+    except Exception as e:
+        print(f"Warning: Could not fetch LLM settings from database: {e}")
+        return {}
+
+
+def clear_llm_cache():
+    """Clear the LLM settings cache. Called when admin updates settings."""
+    global _llm_settings_cache
+    _llm_settings_cache = None
+    print("✓ LLM settings cache cleared")
+
+
+def get_llm_settings() -> Dict[str, Any]:
+    """Get all LLM settings (from database or defaults)."""
+    return _get_llm_settings_from_db()
+
+
+def get_llm_temperature() -> float:
+    """Get the global LLM temperature setting from the database.
+    
+    Priority: Database > Default (0.3)
+    """
+    settings = _get_llm_settings_from_db()
+    try:
+        return float(settings.get('temperature', 0.3))
+    except (ValueError, TypeError):
+        return 0.3
+
+
 # ==================== VISION MODEL HELPER FUNCTIONS ====================
 
 
@@ -295,11 +343,9 @@ def get_vision_model() -> str:
     # Always use environment variable or default - ignore database to prevent wrong model
     env_model = os.getenv("OLLAMA_VISION_MODEL")
     if env_model:
-        print(f"[Vision Model] Using env var: {env_model}")
         return env_model
 
     default_model = _VISION_DEFAULTS['vision_model']
-    print(f"[Vision Model] Using default: {default_model}")
     return default_model
 
 

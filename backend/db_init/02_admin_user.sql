@@ -14,7 +14,7 @@ BEGIN
     IF admin_exists = 0 THEN
         -- Password hash for "Ch@tABT_Adm1n#2026!Secure" using SHA-256 with salt
         -- AdminChatABT is the PRIMARY ADMIN user with full access to:
-        -- - Inference backend selection (Ollama/vLLM)
+        -- - Inference backend selection (Ollama/LLMVerse)
         -- - Model selection for all users
         -- - Temperature settings
         -- - Token usage monitoring

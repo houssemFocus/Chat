@@ -31,6 +31,19 @@ spec:
           env:
             - name: FLASK_APP
               value: "app.py"
+            # Proxy Configuration - Backend must NOT use proxy for internal IPs
+            - name: HTTP_PROXY
+              value: ""
+            - name: HTTPS_PROXY
+              value: ""
+            - name: http_proxy
+              value: ""
+            - name: https_proxy
+              value: ""
+            - name: NO_PROXY
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+            - name: no_proxy
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
           volumeMounts:
             - name: user-files
               mountPath: /app/user_files

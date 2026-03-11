@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Sparkles, Loader2, FileText, Upload, Link, ChevronDown, ChevronRight } from 'lucide-react';
+import { Send, Sparkles, Loader2, FileText, Upload, Link, ChevronDown, ChevronRight, Brain, Square } from 'lucide-react';
 import { useMiniVerse } from '../contexts/MiniVerseContext';
 import { useChat } from '../contexts/ChatContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,7 +19,7 @@ export const MiniVerseChat: React.FC = () => {
     createConversation,
     savePendingConversation,
   } = useMiniVerse();
-  const { settings } = useChat();
+  const { settings, updateSettings } = useChat();
   const { } = useAuth();
   const { t } = useTranslation();
 
@@ -39,9 +39,8 @@ export const MiniVerseChat: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   // Track which conversation initiated the streaming to ensure conversation-independent state
   const streamingConversationIdRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Reset streaming UI states when switching to a different conversation
-  // This ensures that streaming indicators don't persist across conversation switches
   useEffect(() => {
     const currentConvId = currentConversation?.id ?? null;
     const streamingConvId = streamingConversationIdRef.current;
@@ -54,6 +53,11 @@ export const MiniVerseChat: React.FC = () => {
       if (!isStillSameConv) {
         console.log(`[MiniVerse Streaming] Switched from ${streamingConvId} to ${currentConvId}, resetting states`);
         setIsStreaming(false);
+        // Abort on conversation switch if streaming
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+          abortControllerRef.current = null;
+        }
       } else {
         // Just update the reference to the new ID to follow the conversation
         streamingConversationIdRef.current = currentConvId;
@@ -91,6 +95,18 @@ export const MiniVerseChat: React.FC = () => {
     setEnhancedPrompt('');
     inputRef.current?.focus();
   }, [enhancedPrompt]);
+
+  const toggleReasoning = useCallback(() => {
+    updateSettings({ enableReasoning: settings.enableReasoning === false });
+  }, [settings.enableReasoning, updateSettings]);
+
+  const handleStopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+    }
+  }, []);
 
   const handleSend = useCallback(async () => {
     // Debounce to prevent double-clicks
@@ -148,6 +164,10 @@ export const MiniVerseChat: React.FC = () => {
     streamingConversationIdRef.current = convId ?? null;
     setIsStreaming(true);
 
+    // Initialize AbortController
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     try {
       const messages = currentConversation?.messages?.map(m => ({
         role: m.role,
@@ -161,6 +181,7 @@ export const MiniVerseChat: React.FC = () => {
         headers: {
           'Content-Type': 'application/json',
         },
+        signal: abortController.signal,
         body: JSON.stringify({
           messages,
           model: settings.model,
@@ -169,6 +190,7 @@ export const MiniVerseChat: React.FC = () => {
           userMessageId: userMessage.id,  // Pass user message ID for persistence
           assistantMessageId: assistantMessage.id, // Pass assistant message ID to prevent duplicates
           useRag: true,
+          enableReasoning: settings.enableReasoning !== false,
         }),
       });
 
@@ -227,10 +249,13 @@ export const MiniVerseChat: React.FC = () => {
       finalizeLastMessage({ isStreaming: false }, convId);
     } finally {
       setIsStreaming(false);
-      // Clear the streaming conversation ID when streaming completes
+      // Clear the streaming conversation ID and abort controller when streaming completes
       streamingConversationIdRef.current = null;
+      if (abortControllerRef.current === abortController) {
+        abortControllerRef.current = null;
+      }
     }
-  }, [input, isStreaming, currentMiniVerse, currentConversation, createConversation, addMessage, updateLastMessage, updateLastMessageThinking, finalizeLastMessage, savePendingConversation, settings.model, settings.temperature]);
+  }, [input, isStreaming, currentMiniVerse, currentConversation, createConversation, addMessage, updateLastMessage, updateLastMessageThinking, finalizeLastMessage, savePendingConversation, settings.model, settings.temperature, settings.enableReasoning]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -435,7 +460,10 @@ export const MiniVerseChat: React.FC = () => {
       )}
 
       <div className="miniverse-chat-input-container">
-        <div className="miniverse-chat-input-wrapper">
+        <div
+          className="miniverse-chat-input-wrapper"
+          onClick={() => inputRef.current?.focus()}
+        >
           <textarea
             ref={inputRef}
             value={input}
@@ -445,11 +473,18 @@ export const MiniVerseChat: React.FC = () => {
             disabled={isStreaming}
             rows={1}
             aria-label="Message input"
-            aria-describedby="chat-input-hint"
             dir="auto"
           />
-          <span id="chat-input-hint" className="sr-only">Press Enter to send, Shift+Enter for new line</span>
           <div className="miniverse-chat-input-actions" role="group" aria-label="Message actions">
+            <button
+              type="button"
+              className={`reasoning-toggle ${settings.enableReasoning !== false ? 'active' : ''}`}
+              onClick={toggleReasoning}
+              disabled={isStreaming}
+              title={settings.enableReasoning !== false ? t.enabled : t.disabled}
+            >
+              <Brain size={18} />
+            </button>
             <button
               type="button"
               className={`enhance-button ${isEnhancing ? 'loading' : ''}`}
@@ -461,17 +496,28 @@ export const MiniVerseChat: React.FC = () => {
             >
               {isEnhancing ? <Loader2 size={18} className="spinning" /> : <Sparkles size={18} />}
             </button>
-            <button
-              type="button"
-              className={`send-button ${isStreaming ? 'loading' : ''}`}
-              onClick={handleSend}
-              disabled={!input.trim() || isStreaming}
-              title={t.sendMessageTooltip}
-              aria-label={t.sendMessageTooltip}
-              aria-busy={isStreaming}
-            >
-              {isStreaming ? <Loader2 size={18} className="spinning" /> : <Send size={18} />}
-            </button>
+            {isStreaming ? (
+              <button
+                type="button"
+                className="stop-button"
+                onClick={handleStopGeneration}
+                title={t.stopGeneration}
+                aria-label={t.stopGeneration}
+              >
+                <Square size={16} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="send-button"
+                onClick={handleSend}
+                disabled={!input.trim()}
+                title={t.sendMessageTooltip}
+                aria-label={t.sendMessageTooltip}
+              >
+                <Send size={18} />
+              </button>
+            )}
           </div>
         </div>
       </div>

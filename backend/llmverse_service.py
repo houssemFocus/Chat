@@ -1,7 +1,7 @@
 """
 LLMVerse Service Module - Chat inference using LLMVerse API via OpenAI library.
 Provides streaming chat completions with thinking tokens support.
-Fixed model: Qwen3-32B-Q4_K_M (not changeable)
+Fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf (not changeable)
 """
 
 import os
@@ -13,7 +13,7 @@ from openai import OpenAI
 LLMVERSE_API_HOST = os.getenv("LLMVERSE_API_HOST", "172.21.29.3")
 LLMVERSE_API_PORT = int(os.getenv("LLMVERSE_API_PORT", "8000"))
 LLMVERSE_API_KEY = os.getenv("LLMVERSE_API_KEY", "sk-llmverse-900c94c99bb3b78eee785257ac59ee4b606e4857ea3a676c03787767791472b6")
-LLMVERSE_MODEL = "Qwen3-32B-Q4_K_M"  # Fixed model, not changeable
+LLMVERSE_MODEL = "Qwen3.5-35B-A3B-Q4_K_M.gguf"  # Fixed model, not changeable
 LLMVERSE_BASE_URL = f"http://{LLMVERSE_API_HOST}:{LLMVERSE_API_PORT}"
 
 # Initialize OpenAI client for LLMVerse
@@ -62,7 +62,7 @@ def check_llmverse_health() -> Dict[str, Any]:
 
 def llmverse_chat_stream(
     messages: List[Dict[str, str]],
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 6000,
     system_prompt: Optional[str] = None,
     enable_thinking: bool = True,
@@ -81,18 +81,50 @@ def llmverse_chat_stream(
     Yields:
         Dictionaries containing response chunks, thinking content, or completion info
     """
+    # Use global temperature if not provided
+    if temperature is None:
+        try:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        except ImportError:
+            temperature = 0.7 # Fallback if circular import or other issue
+    
     client = get_llmverse_client()
 
     # Prepare messages with optional system prompt
     formatted_messages = []
+    
+    # Combine all system prompts into one exactly at the beginning
+    system_messages = []
     if system_prompt:
-        formatted_messages.append({"role": "system", "content": system_prompt})
-
+        system_messages.append(system_prompt)
+        
     for msg in messages:
+        if msg.get("role") == "system" and msg.get("content"):
+            system_messages.append(msg.get("content").strip())
+            
+    if system_messages:
         formatted_messages.append({
-            "role": msg.get("role", "user"),
-            "content": msg.get("content", ""),
+            "role": "system",
+            "content": "\n\n".join(system_messages)
         })
+
+    # Append the rest of the messages
+    for msg in messages:
+        if msg.get("role") != "system":
+            formatted_msg = {
+                "role": msg.get("role", "user"),
+                "content": msg.get("content", ""),
+            }
+            # Preserve tool calling fields if they exist
+            if "tool_calls" in msg:
+                formatted_msg["tool_calls"] = msg["tool_calls"]
+            if "tool_call_id" in msg:
+                formatted_msg["tool_call_id"] = msg["tool_call_id"]
+                
+            formatted_messages.append(formatted_msg)
+
+    print(f"DEBUG LLMVERSE PAYLOAD: {formatted_messages}")
 
     try:
         stream = client.chat.completions.create(
@@ -186,7 +218,7 @@ def llmverse_chat_stream(
 
 def llmverse_chat(
     messages: List[Dict[str, str]],
-    temperature: float = 0.7,
+    temperature: Optional[float] = None,
     max_tokens: int = 6000,
     system_prompt: Optional[str] = None,
     enable_thinking: bool = True,

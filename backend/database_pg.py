@@ -6,6 +6,9 @@ Supports both AD authentication and local password-based authentication.
 """
 
 import os
+import json
+import time
+import uuid
 import secrets
 import hashlib
 from datetime import datetime, timedelta
@@ -201,6 +204,20 @@ def _run_migrations(cursor):
             )
         ''')
 
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS generated_files (
+                id VARCHAR(255) PRIMARY KEY,
+                file_path TEXT NOT NULL,
+                filename VARCHAR(500) NOT NULL,
+                file_format VARCHAR(50) NOT NULL,
+                file_size BIGINT DEFAULT 0,
+                file_content BYTEA,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        # Migration for existing table
+        cursor.execute("ALTER TABLE generated_files ADD COLUMN IF NOT EXISTS file_content BYTEA")
+
         # Mini Verse Messages migrations
         # Add token usage columns
         cursor.execute("""
@@ -211,9 +228,14 @@ def _run_migrations(cursor):
             ALTER TABLE mini_verse_messages 
             ADD COLUMN IF NOT EXISTS completion_tokens INTEGER DEFAULT 0
         """)
+        # Add tool_usages columns
+        cursor.execute("""
+            ALTER TABLE messages 
+            ADD COLUMN IF NOT EXISTS tool_usages JSONB DEFAULT '[]'
+        """)
         cursor.execute("""
             ALTER TABLE mini_verse_messages 
-            ADD COLUMN IF NOT EXISTS total_tokens INTEGER DEFAULT 0
+            ADD COLUMN IF NOT EXISTS tool_usages JSONB DEFAULT '[]'
         """)
 
     except Exception as e:
@@ -334,7 +356,8 @@ def _create_schema(cursor):
             created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
             prompt_tokens INTEGER DEFAULT 0,
             completion_tokens INTEGER DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0
+            total_tokens INTEGER DEFAULT 0,
+            tool_usages JSONB DEFAULT '[]'
         )
     ''')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id)')
@@ -487,6 +510,7 @@ def _create_schema(cursor):
             prompt_tokens INTEGER DEFAULT 0,
             completion_tokens INTEGER DEFAULT 0,
             total_tokens INTEGER DEFAULT 0,
+            tool_usages JSONB DEFAULT '[]',
             created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
         )
     ''')
@@ -560,6 +584,19 @@ def _create_schema(cursor):
             ('vision_model', 'qwen3-vl:32b', 'Vision model for chat image processing'),
             ('pdf_image_model', 'qwen3-vl:4b', 'Model for PDF image description generation')
         ON CONFLICT (setting_key) DO NOTHING
+    ''')
+
+    # Generated Files table with binary content support
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS generated_files (
+            id VARCHAR(255) PRIMARY KEY,
+            file_path TEXT NOT NULL,
+            filename VARCHAR(500) NOT NULL,
+            file_format VARCHAR(50) NOT NULL,
+            file_size BIGINT DEFAULT 0,
+            file_content BYTEA,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
     ''')
 
     print("[DB] All tables created successfully")
@@ -804,15 +841,6 @@ class UserDatabase:
                 SELECT total_prompt_tokens, total_completion_tokens, total_tokens
                 FROM users WHERE id = %s
             ''', (user_id,))
-            row = cursor.fetchone()
-            if row:
-                return {
-                    'total_prompt_tokens': row['total_prompt_tokens'] or 0,
-                    'total_completion_tokens': row['total_completion_tokens'] or 0,
-                    'total_tokens': row['total_tokens'] or 0
-                }
-            return None
-
     @staticmethod
     def check_admin_exists() -> bool:
         """Check if any admin user exists."""
@@ -828,6 +856,89 @@ class UserDatabase:
         if UserDatabase.check_admin_exists():
             return None
         return UserDatabase.create_local_user(username, password, is_admin=True)
+
+class GeneratedFileDatabase:
+    """Database operations for managing assistant-generated files."""
+    
+    @staticmethod
+    def save_file(file_id: str, file_path: str, filename: str, file_format: str, file_size: int = 0, file_content: bytes = None) -> bool:
+        """Save a generated file record and its content to the database."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO generated_files (id, file_path, filename, file_format, file_size, file_content)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (id) DO UPDATE SET
+                        file_path = EXCLUDED.file_path,
+                        filename = EXCLUDED.filename,
+                        file_format = EXCLUDED.file_format,
+                        file_size = EXCLUDED.file_size,
+                        file_content = COALESCE(EXCLUDED.file_content, generated_files.file_content)
+                ''', (file_id, file_path, filename, file_format, file_size, psycopg2.Binary(file_content) if file_content else None))
+                return True
+        except Exception as e:
+            print(f"[DB] Error saving generated file: {e}")
+            return False
+
+    @staticmethod
+    def get_file(file_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a generated file record and content by ID."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT * FROM generated_files WHERE id = %s', (file_id,))
+                row = cursor.fetchone()
+                if row:
+                    content_len = len(row['file_content']) if row['file_content'] else 0
+                    print(f"[DB] Found file {file_id} in registry. Content length: {content_len}")
+                    created_at = row['created_at']
+                    ts = created_at.timestamp() if isinstance(created_at, datetime) else time.time()
+                        
+                    return {
+                        'path': row['file_path'],
+                        'filename': row['filename'],
+                        'format': row['file_format'],
+                        'created_at': ts,
+                        'size': row['file_size'],
+                        'content': row['file_content'] # This is the binary data
+                    }
+                return None
+        except Exception as e:
+            print(f"[DB] Error getting generated file: {e}")
+            return None
+
+    @staticmethod
+    def delete_file(file_id: str):
+        """Delete a generated file record from the database."""
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute('DELETE FROM generated_files WHERE id = %s', (file_id,))
+        except Exception as e:
+            print(f"[DB] Error deleting generated file record: {e}")
+
+    @staticmethod
+    def cleanup_expired_files(expiration_seconds: int) -> List[str]:
+        """
+        Delete expired file records and return their paths for disk cleanup.
+        """
+        try:
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                expiry_time = datetime.now() - timedelta(seconds=expiration_seconds)
+                
+                # Get paths first to return them for physical deletion
+                cursor.execute('SELECT file_path FROM generated_files WHERE created_at < %s', (expiry_time,))
+                expired_paths = [row['file_path'] for row in cursor.fetchall()]
+                
+                # Delete records
+                cursor.execute('DELETE FROM generated_files WHERE created_at < %s', (expiry_time,))
+                
+                return expired_paths
+        except Exception as e:
+            print(f"[DB] Error cleaning up expired files: {e}")
+            return []
 
     @staticmethod
     def create_user(username: str, password: str) -> Optional[Dict[str, Any]]:
@@ -1075,7 +1186,7 @@ class ConversationDatabase:
             conversation.pop('updated_at', None)
             # Get messages
             cursor.execute('''
-                SELECT id, role, content, created_at as timestamp, display_content, thinking
+                SELECT id, role, content, created_at as timestamp, display_content, thinking, tool_usages
                 FROM messages WHERE conversation_id = %s ORDER BY created_at ASC
             ''', (conversation_id,))
             messages = []
@@ -1087,6 +1198,18 @@ class ConversationDatabase:
                 display_content = msg.pop('display_content', None)
                 if display_content is not None:
                     msg['displayContent'] = display_content
+                
+                # Format tool_usages for frontend
+                tool_usages = msg.pop('tool_usages', [])
+                if tool_usages:
+                    if isinstance(tool_usages, str):
+                        try:
+                            import json
+                            tool_usages = json.loads(tool_usages)
+                        except Exception:
+                            tool_usages = []
+                    msg['toolUsages'] = tool_usages
+                
                 messages.append(msg)
 
             # Get attachments for each message
@@ -1206,24 +1329,30 @@ class ConversationDatabase:
     def save_message(conversation_id: str, message_id: str, role: str,
                      content: str, timestamp: int, display_content: str = None,
                      thinking: str = None, prompt_tokens: int = 0,
-                     completion_tokens: int = 0, total_tokens: int = 0) -> bool:
+                     completion_tokens: int = 0, total_tokens: int = 0,
+                     tool_usages: list = None) -> bool:
         """Save a message to a conversation. Uses ON CONFLICT to handle duplicates."""
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
                     INSERT INTO messages (id, conversation_id, role, content, display_content, thinking, 
-                                        prompt_tokens, completion_tokens, total_tokens)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                        prompt_tokens, completion_tokens, total_tokens, tool_usages)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO UPDATE SET
                         content = EXCLUDED.content,
                         display_content = EXCLUDED.display_content,
                         thinking = EXCLUDED.thinking,
                         prompt_tokens = EXCLUDED.prompt_tokens,
                         completion_tokens = EXCLUDED.completion_tokens,
-                        total_tokens = EXCLUDED.total_tokens
+                        total_tokens = EXCLUDED.total_tokens,
+                        tool_usages = CASE 
+                            WHEN EXCLUDED.tool_usages::text != '[]' THEN EXCLUDED.tool_usages 
+                            ELSE messages.tool_usages 
+                        END
                 ''', (message_id, conversation_id, role, content, display_content, thinking,
-                      prompt_tokens, completion_tokens, total_tokens))
+                      prompt_tokens, completion_tokens, total_tokens, 
+                      json.dumps(tool_usages) if tool_usages else '[]'))
                 return True
         except Exception as e:
             print(f"Error saving message: {e}")
@@ -1366,7 +1495,7 @@ class SharedConversationDatabase:
                     share = dict(share)
                     # Get regular messages
                     cursor.execute('''
-                        SELECT id, role, content, created_at as timestamp, display_content, thinking
+                        SELECT id, role, content, created_at as timestamp, display_content, thinking, tool_usages
                         FROM messages
                         WHERE conversation_id = %s
                         ORDER BY created_at ASC
@@ -1379,6 +1508,18 @@ class SharedConversationDatabase:
                         display_content = msg.pop('display_content', None)
                         if display_content:
                             msg['displayContent'] = display_content
+                        
+                        # Format tool_usages for frontend
+                        tool_usages = msg.pop('tool_usages', [])
+                        if tool_usages:
+                            if isinstance(tool_usages, str):
+                                try:
+                                    import json
+                                    tool_usages = json.loads(tool_usages)
+                                except Exception:
+                                    tool_usages = []
+                            msg['toolUsages'] = tool_usages
+                        
                         messages.append(msg)
 
                     return {
@@ -1405,7 +1546,7 @@ class SharedConversationDatabase:
                     share = dict(share)
                     # Get Mini Verse messages
                     cursor.execute('''
-                        SELECT id, role, content, timestamp, display_content, thinking
+                        SELECT id, role, content, timestamp, display_content, thinking, tool_usages
                         FROM mini_verse_messages
                         WHERE conversation_id = %s
                         ORDER BY timestamp ASC
@@ -1418,6 +1559,18 @@ class SharedConversationDatabase:
                         dc = msg.pop('display_content', None)
                         if dc:
                             msg['displayContent'] = dc
+                            
+                        # Format tool_usages for frontend
+                        tool_usages = msg.pop('tool_usages', [])
+                        if tool_usages:
+                            if isinstance(tool_usages, str):
+                                try:
+                                    import json
+                                    tool_usages = json.loads(tool_usages)
+                                except Exception:
+                                    tool_usages = []
+                            msg['toolUsages'] = tool_usages
+                            
                         messages.append(msg)
                     
                     # Get Mini Verse details for context
@@ -1907,7 +2060,8 @@ class MiniVerseDatabase:
     def save_message(conversation_id: str, message_id: str, role: str, content: str,
                      timestamp: int, display_content: str = None, thinking: str = None,
                      enhanced_prompt: str = None, prompt_tokens: int = 0,
-                     completion_tokens: int = 0, total_tokens: int = 0) -> bool:
+                     completion_tokens: int = 0, total_tokens: int = 0,
+                     tool_usages: list = None) -> bool:
         """Save a message to a Mini Verse conversation."""
         try:
             with get_db_connection() as conn:
@@ -1915,8 +2069,8 @@ class MiniVerseDatabase:
                 cursor.execute('''
                     INSERT INTO mini_verse_messages
                     (id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt,
-                     prompt_tokens, completion_tokens, total_tokens)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     prompt_tokens, completion_tokens, total_tokens, tool_usages)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO UPDATE SET
                         content = EXCLUDED.content,
                         display_content = EXCLUDED.display_content,
@@ -1924,9 +2078,14 @@ class MiniVerseDatabase:
                         enhanced_prompt = EXCLUDED.enhanced_prompt,
                         prompt_tokens = EXCLUDED.prompt_tokens,
                         completion_tokens = EXCLUDED.completion_tokens,
-                        total_tokens = EXCLUDED.total_tokens
+                        total_tokens = EXCLUDED.total_tokens,
+                        tool_usages = CASE 
+                            WHEN EXCLUDED.tool_usages::text != '[]' THEN EXCLUDED.tool_usages 
+                            ELSE mini_verse_messages.tool_usages 
+                        END
                 ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking,
-                      enhanced_prompt, prompt_tokens, completion_tokens, total_tokens))
+                      enhanced_prompt, prompt_tokens, completion_tokens, total_tokens,
+                      json.dumps(tool_usages) if tool_usages else '[]'))
                 cursor.execute('''
                     UPDATE mini_verse_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = %s
                 ''', (conversation_id,))
@@ -1944,7 +2103,27 @@ class MiniVerseDatabase:
                 cursor.execute('''
                     SELECT * FROM mini_verse_messages WHERE conversation_id = %s ORDER BY timestamp ASC
                 ''', (conversation_id,))
-                return [dict(row) for row in cursor.fetchall()]
+                messages = []
+                for row in cursor.fetchall():
+                    msg = dict(row)
+                    
+                    # Rename display_content to displayContent
+                    display_content = msg.pop('display_content', None)
+                    if display_content is not None:
+                        msg['displayContent'] = display_content
+                        
+                    # Format tool_usages for frontend
+                    tool_usages = msg.pop('tool_usages', [])
+                    if tool_usages:
+                        if isinstance(tool_usages, str):
+                            try:
+                                tool_usages = json.loads(tool_usages)
+                            except Exception:
+                                tool_usages = []
+                        msg['toolUsages'] = tool_usages
+                        
+                    messages.append(msg)
+                return messages
         except Exception as e:
             print(f"Error getting Mini Verse messages: {e}")
             return []

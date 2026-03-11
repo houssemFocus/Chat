@@ -50,11 +50,15 @@ def generate_and_save_title(conversation_id: str, user_id: int, first_message: s
     Generate a concise title for the conversation based on the first message
     and update it in the database.
     """
+    if conversation_id and conversation_id.startswith('temp_'):
+        print(f"[Title Auto-Gen] Skipping title generation for temporary conversation: {conversation_id}")
+        return
+
     try:
         # Use 32B model for high-quality creative summaries
         system_prompt = (
-            "You are a professional editor. Summarize the user message into a creative, brief, title-cased summary (3-5 words). "
-            "Do not repeat the input exactly. Return ONLY the title."
+            "Vous êtes un éditeur professionnel. Résumez le message de l'utilisateur en un titre créatif, bref et en majuscules au début de chaque mot (3 à 5 mots). "
+            "Ne répétez pas l'entrée exactement. Renvoyez UNIQUEMENT le titre."
         )
         messages = [
             {"role": "system", "content": system_prompt},
@@ -114,7 +118,7 @@ app = Flask(__name__)
 # Configure session
 app.secret_key = os.environ.get('SECRET_KEY', 'chatapp-secret-key-change-in-production')
 app.config['SESSION_TYPE'] = 'filesystem'
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=5)
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=2)
 app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -141,13 +145,13 @@ DEFAULT_CONTEXT_LENGTH = int(os.environ.get("OLLAMA_CONTEXT_LENGTH", "14000"))
 DEFAULT_GENERATION_TOKENS = int(os.environ.get("OLLAMA_GENERATION_TOKENS", "6000"))
 
 # ChatVerse System Prompt - Condensed to reduce model inference load
-CHATVERSE_SYSTEM_PROMPT = """You are ChatABT, a helpful AI assistant. 🤖
+CHATVERSE_SYSTEM_PROMPT = """Vous êtes ChatABT, un assistant IA utile. 🤖
 
-**Style**: Use emojis naturally, markdown (**bold**, *italics*, `code`, headers, lists, code blocks), and visual separators (─, •) for clarity.
+**Style** : Utilisez les émojis naturellement, le markdown (**gras**, *italique*, `code`, titres, listes, blocs de code) et des séparateurs visuels (─, •) pour plus de clarté.
 
-**Language**: Respond in the user's specified language, or match their message language. Match their tone.
+**Langue** : Répondez dans la langue spécifiée par l'utilisateur, ou adaptez-vous à la langue de son message. Adoptez son ton.
 
-**Files**: When multiple files uploaded, analyze ALL of them, reference each by name, and synthesize across all materials."""
+**Fichiers** : Lorsque plusieurs fichiers sont téléchargés, analysez-les TOUS, citez chacun par son nom et faites une synthèse de l'ensemble des documents."""
 
 
 # Error handlers to ensure JSON responses
@@ -868,6 +872,10 @@ def update_llm_settings():
         )
 
         if success:
+            # Clear cache so next request uses new settings
+            from llm_config import clear_llm_cache
+            clear_llm_cache()
+
             return jsonify({
                 "success": True,
                 "message": "LLM settings updated successfully."
@@ -1152,7 +1160,18 @@ def chat():
         data = request.json
         messages = data.get('messages', [])
         model = data.get('model', LLMVERSE_MODEL)
-        temperature = data.get('temperature', 0.3)  # Default to 0.3 if not provided
+        temperature = data.get('temperature')  # Get from request if provided
+        
+        # Use global temperature if not provided by user
+        if temperature is None:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        else:
+            try:
+                temperature = float(temperature)
+            except (ValueError, TypeError):
+                from llm_config import get_llm_temperature
+                temperature = get_llm_temperature()
         conversation_id = data.get('conversationId')
         user_message_id = data.get('userMessageId')
         assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID
@@ -1315,6 +1334,18 @@ def chat_agentic():
         conversation_id = data.get('conversationId', 'default')
         from adk_agent import DEFAULT_MODEL
         model = data.get('model', DEFAULT_MODEL)
+        temperature = data.get('temperature') # Get from request if provided
+
+        # Use global temperature if not provided by user
+        if temperature is None:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        else:
+            try:
+                temperature = float(temperature)
+            except (ValueError, TypeError):
+                from llm_config import get_llm_temperature
+                temperature = get_llm_temperature()
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
@@ -1344,7 +1375,8 @@ def chat_agentic():
                     user_message=last_user_message,
                     user_id=str(current_user_id),
                     conversation_id=conversation_id,
-                    model_name=model
+                    model_name=model,
+                    temperature=temperature
                 )
             )
             response_content = result.get('content', '')
@@ -1389,6 +1421,19 @@ def chat_agentic_stream():
         data = request.json
         messages = data.get('messages', [])
         conversation_id = data.get('conversationId', 'default')
+        temperature = data.get('temperature') # Get from request if provided
+
+        # Use global temperature if not provided by user
+        if temperature is None:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        else:
+            try:
+                temperature = float(temperature)
+            except (ValueError, TypeError):
+                from llm_config import get_llm_temperature
+                temperature = get_llm_temperature()
+
         user_message_id = data.get('userMessageId')  # Pass user message ID for persistence
         assistant_message_id = data.get('assistantMessageId') # Pass assistant message ID to prevent duplicates
 
@@ -1433,10 +1478,12 @@ def chat_agentic_stream():
             
             uid = current_user_id if current_user_id and current_user_id != 'anonymous' else 1
             # Save the user's message before we begin streaming (if not already saved)
-            if conversation_id and last_user_message and user_message_id:
+            # SKIP for temporary conversations (prefixed with temp_)
+            is_temporary = conversation_id and conversation_id.startswith('temp_')
+            
+            if conversation_id and last_user_message and user_message_id and not is_temporary:
                 import time
                 try:
-                    
                     existing_conv = ConversationDatabase.get_conversation(conversation_id, uid)
                     if not existing_conv:
                         ConversationDatabase.create_conversation(uid, conversation_id, "Agent Chat")
@@ -1447,6 +1494,8 @@ def chat_agentic_stream():
                     )
                 except Exception as save_err:
                     print(f"Warning: Failed to save agentic user message: {save_err}")
+            elif is_temporary:
+                print(f"[Agentic] Skipping database save for temporary conversation: {conversation_id}")
 
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
@@ -1457,12 +1506,14 @@ def chat_agentic_stream():
                     user_id=str(current_user_id),
                     conversation_id=conversation_id,
                     model_name=model,
-                    history=history
+                    history=history,
+                    temperature=temperature
                 ):
                     yield chunk
 
             full_response = ""
             thinking_response = ""
+            tool_usages = []
             token_usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0}
             client_disconnected = False
             
@@ -1476,6 +1527,12 @@ def chat_agentic_stream():
                         if chunk.get('type') == 'tool_use':
                             if not client_disconnected:
                                 try:
+                                    # Track tool use for persistence
+                                    tool_usages.append({
+                                        'name': chunk.get('tool_name'),
+                                        'input': chunk.get('tool_input'),
+                                        'status': 'running'
+                                    })
                                     # Send tool usage notification
                                     event = json.dumps({
                                         'toolUse': {
@@ -1490,6 +1547,13 @@ def chat_agentic_stream():
                         elif chunk.get('type') == 'tool_result':
                             if not client_disconnected:
                                 try:
+                                    # Update tool result for persistence
+                                    for tool in tool_usages:
+                                        if tool['name'] == chunk.get('tool_name') and tool.get('status') == 'running':
+                                            tool['status'] = 'complete'
+                                            tool['result'] = chunk.get('result')
+                                            break
+                                    
                                     # Send tool result notification
                                     event = json.dumps({
                                         'toolResult': {
@@ -1549,7 +1613,8 @@ def chat_agentic_stream():
                             thinking=thinking_response if thinking_response else None,
                             prompt_tokens=token_usage.get('prompt_tokens'),
                             completion_tokens=token_usage.get('completion_tokens'),
-                            total_tokens=token_usage.get('total_tokens')
+                            total_tokens=token_usage.get('total_tokens'),
+                            tool_usages=tool_usages
                         )
                         if client_disconnected:
                             print(f"Agentic: Successfully saved background generation for {conversation_id}")
@@ -1609,7 +1674,18 @@ def chat_stream():
         data = request.json
         messages = data.get('messages', [])
         web_search_enabled = data.get('webSearch', False)
-        temperature = data.get('temperature', 0.3)  # Default to 0.3 if not provided
+        temperature = data.get('temperature')  # Get from request if provided
+        
+        # Use global temperature if not provided by user
+        if temperature is None:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        else:
+            try:
+                temperature = float(temperature)
+            except (ValueError, TypeError):
+                from llm_config import get_llm_temperature
+                temperature = get_llm_temperature()
         rag_enabled = data.get('ragEnabled', False)  # RAG mode flag
         rag_doc_ids = data.get('ragDocIds', [])  # Specific documents to query
         conversation_id = data.get('conversationId')  # For filtering RAG by conversation
@@ -1915,7 +1991,10 @@ def chat_stream():
                 }
 
                 # Save the user's message before we begin streaming (if not already saved)
-                if conversation_id and last_user_message_content and user_message_id:
+                # SKIP for temporary conversations (prefixed with temp_)
+                is_temporary = conversation_id and conversation_id.startswith('temp_')
+
+                if conversation_id and last_user_message_content and user_message_id and not is_temporary:
                     import time
                     try:
                         # Standard ConversationDatabase doesn't usually auto-create conversations,
@@ -2188,6 +2267,15 @@ def create_conversation():
         conversation_id = data.get('id')
         title = data.get('title', 'New Chat')
 
+        # SKIP for temporary conversations (prefixed with temp_)
+        if conversation_id and conversation_id.startswith('temp_'):
+            print(f"[API] Skipping explicit creation for temporary conversation: {conversation_id}")
+            return jsonify({
+                "success": True,
+                "conversation_id": conversation_id,
+                "message": "Ignored (temporary chat)"
+            })
+
         if not conversation_id:
             return jsonify({"error": "Conversation ID required"}), 400
 
@@ -2261,9 +2349,13 @@ def generate_conversation_title():
             {"role": "user", "content": f"Message to summarize: \"{message[:500]}\""}
         ]
 
+        # Use global temperature for title generation
+        from llm_config import get_llm_temperature
+        global_temp = get_llm_temperature()
+
         result = llmverse_chat(
             messages=messages,
-            temperature=0.4,
+            temperature=global_temp,
             max_tokens=25,
             enable_thinking=False
         )
@@ -2429,10 +2521,16 @@ def save_message(conversation_id):
         timestamp = data.get('timestamp')
         display_content = data.get('displayContent')
         thinking = data.get('thinking')
+        tool_usages = data.get('toolUsages')
         attachments = data.get('attachments', [])
 
         if not all([message_id, role, content, timestamp]):
             return jsonify({"error": "Missing required fields"}), 400
+
+        # SKIP for temporary conversations (prefixed with temp_)
+        if conversation_id and conversation_id.startswith('temp_'):
+            print(f"[API] Skipping database save for message in temporary conversation: {conversation_id}")
+            return jsonify({"success": True, "message": "Ignored (temporary chat)"})
 
         # Ensure conversation exists before saving message
         # This prevents foreign key constraint errors from race conditions
@@ -2443,7 +2541,8 @@ def save_message(conversation_id):
 
         # Save message
         success = ConversationDatabase.save_message(
-            conversation_id, message_id, role, content, timestamp, display_content, thinking
+            conversation_id, message_id, role, content, timestamp, 
+            display_content=display_content, thinking=thinking, tool_usages=tool_usages
         )
 
         if not success:
@@ -3148,20 +3247,13 @@ def download_generated_file(file_id):
 
         if not file_info:
             return jsonify({
-                "error": "File not found or has expired. Please generate it again.",
+                "error": "File not found, has already been downloaded, or has expired (24h limit). Please generate it again.",
                 "expired": True,
                 "file_id": file_id
             }), 404
 
         file_path = file_info.get('path')
         filename = file_info.get('filename')
-
-        if not file_path or not os.path.exists(file_path):
-            return jsonify({
-                "error": "File not found on server. It may have been deleted.",
-                "expired": False,
-                "file_id": file_id
-            }), 404
 
         # Determine MIME type
         format = file_info.get('format', 'txt')
@@ -3174,6 +3266,22 @@ def download_generated_file(file_id):
         }
         mimetype = mime_types.get(format, 'application/octet-stream')
 
+        # Try to serve directly from DB content if physical file is missing
+        if not os.path.exists(file_path):
+            if file_info.get('content'):
+                print(f"[Download] Serving file {file_id} directly from PostgreSQL binary storage")
+                return send_file(
+                    BytesIO(file_info['content']),
+                    mimetype=mimetype,
+                    as_attachment=True,
+                    download_name=filename
+                )
+            else:
+                msg = f"[Download] Critical: Physical file missing AND no content in DB for {file_id}"
+                print(msg)
+                return jsonify({"error": msg}), 404
+
+        # Serve the file from disk if present
         return send_file(
             file_path,
             mimetype=mimetype,
@@ -3833,6 +3941,15 @@ def create_miniverse_conversation(miniverse_id):
         conversation_id = data.get('id', str(uuid.uuid4()))
         title = data.get('title', 'New Chat')
 
+        # SKIP for temporary conversations (prefixed with temp_)
+        if conversation_id and conversation_id.startswith('temp_'):
+            print(f"[MiniVerse] Skipping explicit creation for temporary conversation: {conversation_id}")
+            return jsonify({
+                "success": True,
+                "conversation_id": conversation_id,
+                "message": "Ignored (temporary chat)"
+            })
+
         # Check if conversation already exists
         existing = MiniVerseDatabase.get_conversation(conversation_id, user['id'])
         if existing:
@@ -3993,9 +4110,21 @@ def miniverse_chat_stream(miniverse_id):
         # This defaults to qwen3:32b for all Mini Verse chat conversations
         # The frontend model selection is ignored to ensure consistent behavior across all Mini Verses
         model = get_miniverse_inference_model()
-        temperature = data.get('temperature', 0.3)
+        temperature = data.get('temperature') # Get from request if provided
+
+        # Use global temperature if not provided by user
+        if temperature is None:
+            from llm_config import get_llm_temperature
+            temperature = get_llm_temperature()
+        else:
+            try:
+                temperature = float(temperature)
+            except (ValueError, TypeError):
+                from llm_config import get_llm_temperature
+                temperature = get_llm_temperature()
         conversation_id = data.get('conversationId')
         use_rag = data.get('useRag', True)
+        enable_reasoning = data.get('enableReasoning', True) # Get enableReasoning flag
 
         if not messages:
             return jsonify({"error": "No messages provided"}), 400
@@ -4087,7 +4216,10 @@ def miniverse_chat_stream(miniverse_id):
             nonlocal search_results
             
             # Save the user's message before we begin streaming the AI response
-            if conversation_id and last_user_msg and user_message_id:
+            # SKIP for temporary conversations (prefixed with temp_)
+            is_temporary = conversation_id and conversation_id.startswith('temp_')
+
+            if conversation_id and last_user_msg and user_message_id and not is_temporary:
                 import time
                 try:
                     existing_conv = MiniVerseDatabase.get_conversation(conversation_id, user['id'])
@@ -4133,9 +4265,50 @@ def miniverse_chat_stream(miniverse_id):
                         temperature=temperature,
                         max_tokens=DEFAULT_GENERATION_TOKENS,
                         system_prompt=system_content,
-                        enable_thinking=True,
+                        enable_thinking=enable_reasoning,
                     ):
-                        if chunk.get('type') == 'content':
+                        if chunk.get('type') == 'tool_use':
+                            if not client_disconnected:
+                                try:
+                                    # Track tool use for persistence
+                                    tool_usages.append({
+                                        'name': chunk.get('tool_name'),
+                                        'input': chunk.get('tool_input'),
+                                        'status': 'running'
+                                    })
+                                    # Send tool usage notification
+                                    event = json.dumps({
+                                        'toolUse': {
+                                            'name': chunk.get('tool_name'),
+                                            'input': chunk.get('tool_input')
+                                        }
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
+
+                        elif chunk.get('type') == 'tool_result':
+                            if not client_disconnected:
+                                try:
+                                    # Update tool result for persistence
+                                    for tool in tool_usages:
+                                        if tool['name'] == chunk.get('tool_name') and tool.get('status') == 'running':
+                                            tool['status'] = 'complete'
+                                            tool['result'] = chunk.get('result')
+                                            break
+                                            
+                                    # Send tool result notification
+                                    event = json.dumps({
+                                        'toolResult': {
+                                            'name': chunk.get('tool_name'),
+                                            'result': chunk.get('result')
+                                        }
+                                    })
+                                    yield f"data: {event}\n\n"
+                                except GeneratorExit:
+                                    client_disconnected = True
+
+                        elif chunk.get('type') == 'content':
                             content = chunk.get('content', '')
                             if content:
                                 full_response += content
@@ -4144,7 +4317,7 @@ def miniverse_chat_stream(miniverse_id):
                                         yield f"data: {json.dumps({'content': content, 'done': False})}\n\n"
                                     except GeneratorExit:
                                         client_disconnected = True
-                                        print(f"Mini Verse: Client disconnected. Continuing generation in background for conversation {conversation_id}")
+                                        print(f"Mini Verse: Stop requested or client disconnected for conversation {conversation_id}")
                         elif chunk.get('type') == 'thinking':
                             thinking = chunk.get('thinking', '')
                             if thinking:
@@ -4154,7 +4327,7 @@ def miniverse_chat_stream(miniverse_id):
                                         yield f"data: {json.dumps({'thinking': thinking, 'done': False})}\n\n"
                                     except GeneratorExit:
                                         client_disconnected = True
-                                        print(f"Mini Verse: Client disconnected (thinking). Continuing generation in background for conversation {conversation_id}")
+                                        print(f"Mini Verse: Stop requested or client disconnected (thinking) for conversation {conversation_id}")
                         elif chunk.get('type') == 'error':
                             error_msg = chunk.get('error', 'Unknown error')
                             if not client_disconnected:
@@ -4196,7 +4369,8 @@ def miniverse_chat_stream(miniverse_id):
                                 thinking=thinking_response if thinking_response else None,
                                 prompt_tokens=token_usage.get('prompt_tokens'),
                                 completion_tokens=token_usage.get('completion_tokens'),
-                                total_tokens=token_usage.get('total_tokens')
+                                total_tokens=token_usage.get('total_tokens'),
+                                tool_usages=tool_usages
                             )
                             if client_disconnected:
                                 print(f"Mini Verse: Successfully saved background generation for {conversation_id} ({len(full_response)} chars)")
