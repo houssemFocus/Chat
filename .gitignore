@@ -59,13 +59,33 @@ frontend/certs/
 *.pem
 *.pem.backup.*
 
-# User uploaded files
+# User files and sensitive data
 backend/user_files/
+chatapp.db
+*.db
 
-# Generated files
+# Generated and temporary files
 *.pdf
 *.xlsx
 *.docx
 *.ps1
 *.sh
+*.txt
+*.png
+*.mp4
+*.webp
+*.zip
+*.bat
+*.json
+
+# Deployment and configuration
+.dockerignore
+.env.example
+friend.env.example
+docker-compose*.yml
+AKS_DEPLOYMENT_STRATEGY.md
+v3_deployment_announcement.md
+
+# Test files
+test_*.py
 
