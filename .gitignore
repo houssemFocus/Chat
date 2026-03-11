@@ -73,16 +73,12 @@ chatapp.db
 *.txt
 *.png
 *.mp4
-*.webp
 *.zip
 *.bat
 *.json
 
-# Deployment and configuration
-.dockerignore
-.env.example
-friend.env.example
-docker-compose*.yml
+# Deployment and configuration (restored essential templates)
+# .dockerignore, docker-compose*.yml, .env.example, logo.webp are tracked
 AKS_DEPLOYMENT_STRATEGY.md
 v3_deployment_announcement.md
 

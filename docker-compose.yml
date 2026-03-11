@@ -1,0 +1,218 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: chatapp-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${CHATAPP_DB_NAME:-chatapp}
+      - POSTGRES_USER=${CHATAPP_DB_USER:-chatapp_user}
+      - POSTGRES_PASSWORD=${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
+    ports:
+      - "${CHATAPP_DB_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db_init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${CHATAPP_DB_USER:-chatapp_user} -d ${CHATAPP_DB_NAME:-chatapp}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: chatapp-qdrant
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD-SHELL", "bash -c ':> /dev/tcp/localhost/6333' || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Web Search Service
+  websearch:
+    build:
+      context: ./websearch
+      dockerfile: Dockerfile
+    container_name: chatapp-websearch
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - TAVILY_API_KEY=${TAVILY_API_KEY:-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}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://172.21.29.2:11434}
+      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:8b}
+      - CONNECTION_TIMEOUT=${CONNECTION_TIMEOUT:-180}
+      - HTTP_PROXY=${HTTP_PROXY:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,postgres,qdrant,chatapp-postgres,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "websearch:127.0.0.1"
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8001/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Backend Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: chatapp-backend
+    restart: unless-stopped
+    ports:
+      - "7000:7000"
+    environment:
+      - BACKEND_PORT=7000
+      - FLASK_APP=app.py
+      - PYTHONUNBUFFERED=1
+      - SECRET_KEY=${SECRET_KEY:-chatapp-secret-key-change-in-production}
+      # Inference Backend Configuration
+      - INFERENCE_BACKEND=
+      # LLMVerse Configuration (LLMVerse on 172.21.29.3:8000)
+      - LLMVERSE_BASE_URL=${LLMVERSE_BASE_URL:-http://172.21.29.3:8000/v1}
+      - LLMVERSE_API_HOST=${LLMVERSE_API_HOST:-172.21.29.3}
+      - LLMVERSE_API_PORT=${LLMVERSE_API_PORT:-8000}
+      - LLMVERSE_API_KEY=${LLMVERSE_API_KEY:-sk-llmverse-900c94c99bb3b78eee785257ac59ee4b606e4857ea3a676c03787767791472b6}
+      - LLMVERSE_MODEL=${LLMVERSE_MODEL:-Qwen3.5-35B-A3B-Q4_K_M.gguf}
+      - LLMVERSE_TIMEOUT=${LLMVERSE_TIMEOUT:-120.0}
+      - LLMVERSE_VERIFY_SSL=${LLMVERSE_VERIFY_SSL:-false}
+      # ========== EMBEDDING CONFIGURATION (Ollama on 172.21.29.2:11434) ==========
+      - EMBEDDING_BACKEND=${EMBEDDING_BACKEND:-ollama}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://172.21.29.2:11434}
+      - OLLAMA_API_KEY=${OLLAMA_API_KEY:-ATJ-OLLAMA-0d28d0acdf159a00b22ed8b28ffef456-wE4HtBADSkZhJSGa-PROD-2026}
+      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:8b}
+      - OLLAMA_EMBEDDING_DIMENSION=${OLLAMA_EMBEDDING_DIMENSION:-4096}
+      - OLLAMA_VERIFY_SSL=${OLLAMA_VERIFY_SSL:-false}
+      # ========== VISION CONFIGURATION (Ollama on 172.21.29.2:11434 - OpenAI compatible) ==========
+      - OLLAMA_VISION_BASE_URL=${OLLAMA_VISION_BASE_URL:-http://172.21.29.2:11434}
+      - OLLAMA_VISION_API_KEY=${OLLAMA_VISION_API_KEY:-}
+      - OLLAMA_VISION_MODEL=${OLLAMA_VISION_MODEL:-qwen3-vl:32b}
+      - OLLAMA_PDF_IMAGE_MODEL=${OLLAMA_PDF_IMAGE_MODEL:-qwen3-vl:4b}
+      - OLLAMA_VISION_VERIFY_SSL=${OLLAMA_VISION_VERIFY_SSL:-false}
+      - OLLAMA_VISION_ENABLE_THINKING=${OLLAMA_VISION_ENABLE_THINKING:-false} # Disable thinking for speed
+      # PostgreSQL Configuration
+      - CHATAPP_DB_HOST=chatapp-postgres
+      - CHATAPP_DB_PORT=5432
+      - CHATAPP_DB_NAME=${CHATAPP_DB_NAME:-chatapp}
+      - CHATAPP_DB_USER=${CHATAPP_DB_USER:-chatapp_user}
+      - CHATAPP_DB_PASSWORD=${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
+      # Qdrant Configuration
+      - QDRANT_HOST=chatapp-qdrant
+      - QDRANT_PORT=6333
+      # RAG Configuration
+      - RAG_SIZE_THRESHOLD=${RAG_SIZE_THRESHOLD:-2000}
+      - RAG_CHUNK_SIZE=${RAG_CHUNK_SIZE:-1000}
+      - RAG_CHUNK_OVERLAP=${RAG_CHUNK_OVERLAP:-200}
+      - RAG_TOP_K=${RAG_TOP_K:-5}
+      - MINIVERSE_CHUNK_SIZE=${MINIVERSE_CHUNK_SIZE:-800}
+      - MINIVERSE_CHUNK_OVERLAP=${MINIVERSE_CHUNK_OVERLAP:-150}
+      - MINIVERSE_TOP_K=${MINIVERSE_TOP_K:-8}
+      # Mini Verse Inference Model (uses Ollama)
+      - MINIVERSE_INFERENCE_MODEL=${MINIVERSE_INFERENCE_MODEL:-qwen3:32b}
+      # General Settings
+      - MAX_RETRIES=${MAX_RETRIES:-3}
+      - CONNECTION_TIMEOUT=${CONNECTION_TIMEOUT:-30}
+      - BATCH_SIZE=${BATCH_SIZE:-100}
+      # Active Directory Authentication
+      - AD_API_URL=${AD_API_URL:-http://localhost:8080/auth/login}
+      - AD_API_TIMEOUT=${AD_API_TIMEOUT:-30}
+      - AD_ADMIN_USERS=${AD_ADMIN_USERS:-JRAD.HOUSSEM}
+      # Web Search Service URL (internal Docker network URL for backend)
+      - WEBSEARCH_SERVICE_URL=http://websearch:8001
+      - HTTP_PROXY=${HTTP_PROXY:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,postgres,qdrant,chatapp-postgres,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3}
+    volumes:
+      - ./backend/user_files:/app/user_files
+      - ./backend/generated_files:/app/generated_files
+      - ./backend/miniverse_stores:/app/miniverse_stores
+      - ./backend/vector_store:/app/vector_store
+      - ./backend/saved_responses:/app/saved_responses
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      websearch:
+        condition: service_healthy
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:7000/api/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: chatapp-frontend
+    restart: unless-stopped
+    ports:
+      - "5160:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/" ]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: chatapp-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./backend/certs:/etc/nginx/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - chatapp-network
+
+networks:
+  chatapp-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  user_files:
+  generated_files:
+  miniverse_stores:
+  vector_store:
+  saved_responses:
