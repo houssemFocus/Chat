@@ -145,9 +145,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     if (user) {
       timeoutRef.current = setTimeout(() => {
-        console.log('⏰ Session timed out due to inactivity (2 minutes)');
+        console.log('⏰ Session timed out due to inactivity (5 minutes)');
         logout();
-      }, 2 * 60 * 1000);
+      }, 5 * 60 * 1000);
     }
   }, [user, logout]);
 
