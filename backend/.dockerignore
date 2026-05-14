@@ -1,0 +1,71 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Database (will be mounted as volume)
+*.db
+*.sqlite3
+chatapp.db*
+
+# User data (will be mounted as volumes)
+user_files/
+generated_files/
+miniverse_stores/
+vector_store/
+saved_responses/
+qdrant_data/
+miniverse_qdrant/
+
+# Certificates
+certs/
+
+# Backups
+*.backup.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Environment files (use docker-compose env vars instead)
+.env
+.env.*
+!.env.example
+
+# Documentation
+*.md
+*.txt
+!requirements.txt
+
+# Test files
+test_*.py
+tests/
+
+# Scripts
+*.sh
+

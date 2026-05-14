@@ -1,0 +1,9 @@
+# ChatApp Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chatapp
+  labels:
+    app: chatapp
+    environment: local
+

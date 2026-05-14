@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clear Chat App Storage</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .info {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #2196f3;
+        }
+        .warning {
+            background: #fff3e0;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #ff9800;
+        }
+        .success {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #4caf50;
+        }
+        button {
+            background: #2196f3;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #1976d2;
+        }
+        .danger {
+            background: #f44336;
+        }
+        .danger:hover {
+            background: #d32f2f;
+        }
+        pre {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        code {
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Chat App Storage Manager</h1>
+        
+        <div class="info">
+            <strong>ℹ️ Current Storage Status:</strong>
+            <pre id="storageStatus">Checking...</pre>
+        </div>
+
+        <div class="warning">
+            <strong>⚠️ Why clear storage?</strong><br>
+            If you're seeing "invalid token" errors, it's likely because your browser has an old authentication token stored. Clearing it will force a fresh login.
+        </div>
+
+        <button onclick="checkStorage()">🔍 Check Storage</button>
+        <button onclick="clearStorage()" class="danger">🗑️ Clear Storage</button>
+        <button onclick="window.location.href='/'">🏠 Go to App</button>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'chatapp_auth_token';
+        const EXPECTED_TOKEN = 'xK9mP2vL8nQ4wR7tY6uI3oE5aS1dF0gH2jK4lM6nB9cV8xZ3qW1eR5tY7uI9oP0a';
+
+        function checkStorage() {
+            const token = localStorage.getItem(STORAGE_KEY);
+            const statusDiv = document.getElementById('storageStatus');
+            
+            if (token) {
+                const matches = token === EXPECTED_TOKEN;
+                statusDiv.innerHTML = `
+<strong>Token found:</strong> ${token.substring(0, 30)}...
+<strong>Expected:</strong> ${EXPECTED_TOKEN.substring(0, 30)}...
+<strong>Match:</strong> ${matches ? '✅ YES' : '❌ NO'}
+
+${!matches ? '<strong style="color: red;">⚠️ Token mismatch detected! This is likely causing your authentication issues.</strong>' : '<strong style="color: green;">✅ Token is correct!</strong>'}
+                `;
+            } else {
+                statusDiv.innerHTML = '<strong>No token stored</strong> (You need to login)';
+            }
+        }
+
+        function clearStorage() {
+            const token = localStorage.getItem(STORAGE_KEY);
+            
+            if (token) {
+                localStorage.removeItem(STORAGE_KEY);
+                
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <strong>✅ Storage Cleared!</strong><br>
+                        Removed token: ${token.substring(0, 30)}...<br><br>
+                        <strong>Next steps:</strong><br>
+                        1. Click "Go to App" button above<br>
+                        2. Login with your credentials<br>
+                        3. You should receive a fresh token
+                    </div>
+                `;
+                
+                checkStorage();
+            } else {
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="info">
+                        <strong>ℹ️ No token to clear</strong><br>
+                        Storage is already empty.
+                    </div>
+                `;
+            }
+        }
+
+        // Check storage on load
+        checkStorage();
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,424 @@
+import React, { ReactNode, useState, useEffect, useRef, useCallback } from 'react';
+import {
+  Trash2,
+  Settings as SettingsIcon,
+  Share2,
+  Menu,
+  X,
+  PanelLeftClose,
+  PanelLeft,
+  Clock,
+  Pencil,
+  MessageSquarePlus
+} from 'lucide-react';
+import { useChat } from '../contexts/ChatContext';
+import { useNotification } from '../contexts/NotificationContext';
+import { useAuth } from '../contexts/AuthContext';
+import { useMiniVerse } from '../contexts/MiniVerseContext';
+import { useTranslation } from '../i18n';
+
+interface SidebarProps {
+  onOpenSettings: () => void;
+  miniVerseSection?: ReactNode;
+}
+
+const MIN_SIDEBAR_WIDTH = 180;
+const MAX_SIDEBAR_WIDTH = 500;
+const DEFAULT_SIDEBAR_WIDTH = 260;
+const COLLAPSED_WIDTH = 0;
+
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, miniVerseSection }) => {
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = localStorage.getItem('sidebarWidth');
+    return saved ? parseInt(saved, 10) : DEFAULT_SIDEBAR_WIDTH;
+  });
+  const [isCollapsed, setIsCollapsed] = useState(() => {
+    return localStorage.getItem('sidebarCollapsed') === 'true';
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
+
+  // Save sidebar width to localStorage
+  useEffect(() => {
+    if (!isCollapsed) {
+      localStorage.setItem('sidebarWidth', sidebarWidth.toString());
+    }
+  }, [sidebarWidth, isCollapsed]);
+
+  // Save collapsed state to localStorage
+  useEffect(() => {
+    localStorage.setItem('sidebarCollapsed', isCollapsed.toString());
+  }, [isCollapsed]);
+
+  // Handle resize drag
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  }, []);
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!isResizing) return;
+
+    const newWidth = e.clientX;
+    if (newWidth >= MIN_SIDEBAR_WIDTH && newWidth <= MAX_SIDEBAR_WIDTH) {
+      setSidebarWidth(newWidth);
+      if (isCollapsed) setIsCollapsed(false);
+    } else if (newWidth < MIN_SIDEBAR_WIDTH / 2) {
+      // Collapse if dragged very small
+      setIsCollapsed(true);
+    }
+  }, [isResizing, isCollapsed]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsResizing(false);
+  }, []);
+
+  // Add/remove mouse event listeners for resizing
+  useEffect(() => {
+    if (isResizing) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isResizing, handleMouseMove, handleMouseUp]);
+
+  const toggleCollapse = () => {
+    setIsCollapsed(!isCollapsed);
+  };
+
+  // Check if we're on mobile
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Close sidebar when clicking outside on mobile
+  useEffect(() => {
+    if (isMobileOpen && isMobile) {
+      const handleClickOutside = (e: MouseEvent) => {
+        const sidebar = document.querySelector('.sidebar');
+        const toggleBtn = document.querySelector('.mobile-menu-toggle');
+        if (sidebar && !sidebar.contains(e.target as Node) && !toggleBtn?.contains(e.target as Node)) {
+          setIsMobileOpen(false);
+        }
+      };
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [isMobileOpen, isMobile]);
+
+  const toggleMobileSidebar = () => {
+    setIsMobileOpen(!isMobileOpen);
+  };
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+
+  const closeMobileSidebar = () => {
+    if (isMobile) {
+      setIsMobileOpen(false);
+    }
+  };
+  const {
+    conversations,
+    currentConversation,
+    createNewConversation,
+    createNewTemporaryConversation,
+    selectConversation,
+    deleteConversation,
+    updateConversationTitle,
+  } = useChat();
+
+  const handleRename = async (id: string) => {
+    if (!editTitle.trim()) {
+      setEditingId(null);
+      return;
+    }
+    await updateConversationTitle(id, editTitle.trim());
+    setEditingId(null);
+  };
+
+  const { selectMiniVerse: clearMiniVerse } = useMiniVerse();
+  const { confirm, success, error } = useNotification();
+  const { } = useAuth();
+
+  const formatDate = (timestamp: number) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return t.today;
+    if (diffDays === 1) return t.yesterday;
+    if (diffDays < 7) return `${diffDays} ${t.daysAgo}`;
+    return date.toLocaleDateString();
+  };
+
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    const confirmed = await confirm({
+      title: t.deleteConversation,
+      message: t.deleteConversationMessage,
+      confirmText: t.delete,
+      cancelText: t.cancel,
+      variant: 'danger',
+    });
+
+    if (confirmed) {
+      deleteConversation(id);
+    }
+  };
+
+  const handleSelectConversation = (id: string) => {
+    clearMiniVerse(null); // Clear Mini Verse selection to show regular chat
+    selectConversation(id);
+  };
+
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    // Try using the Clipboard API first
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall through to fallback
+      }
+    }
+
+    // Fallback: create a temporary textarea
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const result = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return result;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleShare = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+
+    try {
+      const response = await fetch(`/api/conversations/${id}/share`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        // Create the full URL
+        const shareUrl = `${window.location.origin}${data.shareUrl}`;
+
+        // Copy to clipboard with fallback
+        const copied = await copyToClipboard(shareUrl);
+        if (copied) {
+          success(t.shareLinkCopied);
+        } else {
+          success(`Share link: ${shareUrl}`);
+        }
+      } else {
+        error(data.error || 'Failed to share conversation');
+      }
+    } catch (err) {
+      console.error('Error sharing conversation:', err);
+      error('Failed to share conversation');
+    }
+  };
+
+  const actualWidth = isCollapsed ? COLLAPSED_WIDTH : sidebarWidth;
+
+  return (
+    <>
+      {/* Mobile menu toggle button */}
+      <button
+        className="mobile-menu-toggle"
+        onClick={toggleMobileSidebar}
+        aria-label="Toggle menu"
+      >
+        {isMobileOpen ? <X size={24} /> : <Menu size={24} />}
+      </button>
+
+      {/* Overlay for mobile */}
+      {isMobileOpen && isMobile && (
+        <div className="sidebar-overlay" onClick={() => setIsMobileOpen(false)} />
+      )}
+
+      {/* Desktop collapse toggle button - shown when sidebar is collapsed */}
+      {!isMobile && isCollapsed && (
+        <button
+          className="sidebar-expand-toggle"
+          onClick={toggleCollapse}
+          title="Expand sidebar"
+        >
+          <PanelLeft size={20} />
+        </button>
+      )}
+
+      <div
+        ref={sidebarRef}
+        className={`sidebar ${isMobileOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''} ${isResizing ? 'resizing' : ''}`}
+        style={!isMobile ? { width: actualWidth } : undefined}
+      >
+        <div className="sidebar-header">
+          <div className="sidebar-logo-container">
+            <MessageSquarePlus size={28} className="sidebar-logo-icon" />
+            <h1 className="sidebar-title">ChatFocus</h1>
+            {/* Close button for mobile inside sidebar */}
+            {isMobile ? (
+              <button
+                className="sidebar-close-button"
+                onClick={() => setIsMobileOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={20} />
+              </button>
+            ) : (
+              <button
+                className="sidebar-collapse-button"
+                onClick={toggleCollapse}
+                title="Collapse sidebar"
+              >
+                <PanelLeftClose size={18} />
+              </button>
+            )}
+          </div>
+          <div className="new-chat-buttons">
+            <button
+              className="new-chat-button"
+              onClick={() => { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); }}
+              title={t.newChat}
+            >
+              <MessageSquarePlus size={20} />
+              <span>{t.newChat}</span>
+            </button>
+            <button
+              className="new-temp-chat-button"
+              onClick={() => { clearMiniVerse(null); createNewTemporaryConversation(); closeMobileSidebar(); }}
+              title={t.newTemporaryChat}
+            >
+              <Clock size={20} />
+            </button>
+          </div>
+        </div>
+
+        <div className="conversations-list">
+          {/* Filter out pending conversations that haven't received an AI response yet */}
+          {conversations.filter(conv => !conv.isPendingSave).map((conv) => (
+            <div
+              key={conv.id}
+              className={`conversation-item ${currentConversation?.id === conv.id ? 'active' : ''
+                } ${conv.isTemporary ? 'temporary' : ''}`}
+              onClick={() => { handleSelectConversation(conv.id); closeMobileSidebar(); }}
+            >
+              <div className="conversation-content">
+                <div className="conversation-title" dir="auto">
+                  {conv.isTemporary && <Clock size={12} className="temporary-icon" />}
+                  {editingId === conv.id ? (
+                    <input
+                      className="rename-input"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      onBlur={() => handleRename(conv.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleRename(conv.id);
+                        if (e.key === 'Escape') setEditingId(null);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      autoFocus
+                    />
+                  ) : (
+                    conv.title
+                  )}
+                </div>
+                <div className="conversation-date">{formatDate(conv.updatedAt)}</div>
+              </div>
+              <div className="conversation-actions">
+                {!conv.isTemporary && editingId !== conv.id && (
+                  <button
+                    className="edit-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingId(conv.id);
+                      setEditTitle(conv.title);
+                    }}
+                    title={t.renameConversation}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                )}
+                {/* Hide share button for temporary conversations */}
+                {!conv.isTemporary && (
+                  <button
+                    className="share-button"
+                    onClick={(e) => handleShare(e, conv.id)}
+                    title={t.shareConversation}
+                  >
+                    <Share2 size={16} />
+                  </button>
+                )}
+                <button
+                  className="delete-button"
+                  onClick={(e) => handleDelete(e, conv.id)}
+                  title={t.deleteConversation}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            </div>
+          ))}
+          {conversations.filter(conv => !conv.isPendingSave).length === 0 && (
+            <div className="empty-state">
+              <p>{t.noConversationsYet}</p>
+              <p className="empty-state-hint">{t.clickNewChatToStart}</p>
+            </div>
+          )}
+        </div>
+
+        {miniVerseSection}
+
+        <div className="sidebar-footer">
+          <button className="settings-button" onClick={() => { onOpenSettings(); closeMobileSidebar(); }}>
+            <SettingsIcon size={20} />
+            <span>{t.settings}</span>
+          </button>
+        </div>
+
+        {/* Resize handle */}
+        {!isMobile && !isCollapsed && (
+          <div
+            className="sidebar-resize-handle"
+            onMouseDown={handleMouseDown}
+            title="Drag to resize"
+          />
+        )}
+      </div>
+    </>
+  );
+};
+

@@ -1,0 +1,10 @@
+fastapi>=0.100.0
+uvicorn>=0.23.0
+tavily-python>=0.3.0
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+llama-index-core
+llama-index-embeddings-ollama
+llama-index-embeddings-openai>=0.3.0
+numpy
+python-dotenv

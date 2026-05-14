@@ -1,0 +1,130 @@
+services:
+  # Web Search Service
+  websearch:
+    build:
+      context: ../websearch
+      dockerfile: Dockerfile
+    container_name: chatapp-websearch
+    restart: unless-stopped
+    ports:
+      - "${WEBSEARCH_PORT:-11001}:8001"
+    environment:
+      - TAVILY_API_KEY=${TAVILY_API_KEY}
+      - LLMVERSE_BASE_URL=${LLMVERSE_BASE_URL}
+      - LLMVERSE_API_KEY=${LLMVERSE_API_KEY}
+      - LLMVERSE_EMBEDDING_MODEL=${LLMVERSE_EMBEDDING_MODEL}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://10.5.13.5:11434} # Points to App VM where Ollama likely resides
+      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:8b}
+      - CONNECTION_TIMEOUT=${CONNECTION_TIMEOUT:-180}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8001/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Backend Service
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: chatapp-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_EXTERNAL_PORT:-11002}:7000"
+    environment:
+      - BACKEND_PORT=7000
+      - FLASK_APP=app.py
+      - PYTHONUNBUFFERED=1
+      - SECRET_KEY=${SECRET_KEY}
+      - INFERENCE_BACKEND=${INFERENCE_BACKEND:-llmverse}
+      - LLMVERSE_BASE_URL=${LLMVERSE_BASE_URL}
+      - LLMVERSE_API_KEY=${LLMVERSE_API_KEY}
+      - LLMVERSE_MODEL=${LLMVERSE_MODEL}
+      - LLMVERSE_VISION_MODEL=${LLMVERSE_VISION_MODEL}
+      - LLMVERSE_PDF_IMAGE_MODEL=${LLMVERSE_PDF_IMAGE_MODEL}
+      - LLMVERSE_EMBEDDING_MODEL=${LLMVERSE_EMBEDDING_MODEL}
+      - LLMVERSE_TIMEOUT=${LLMVERSE_TIMEOUT}
+      - LLMVERSE_VERIFY_SSL=${LLMVERSE_VERIFY_SSL}
+      - EMBEDDING_BACKEND=${EMBEDDING_BACKEND:-llmverse}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://10.5.13.5:11434}
+      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:8b}
+      - CHATAPP_DB_HOST=${CHATAPP_DB_HOST:-10.5.13.6}
+      - CHATAPP_DB_PORT=5432
+      - CHATAPP_DB_NAME=${CHATAPP_DB_NAME:-chatapp}
+      - CHATAPP_DB_USER=${CHATAPP_DB_USER:-chatapp_user}
+      - CHATAPP_DB_PASSWORD=${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
+      - QDRANT_HOST=${QDRANT_HOST:-10.5.13.6}
+      - QDRANT_PORT=6333
+      - RAG_SIZE_THRESHOLD=${RAG_SIZE_THRESHOLD:-2000}
+      - RAG_CHUNK_SIZE=${RAG_CHUNK_SIZE:-1000}
+      - RAG_CHUNK_OVERLAP=${RAG_CHUNK_OVERLAP:-200}
+      - RAG_TOP_K=${RAG_TOP_K:-5}
+      - WEBSEARCH_SERVICE_URL=http://websearch:8001
+    volumes:
+      - ../backend/user_files:/app/user_files
+      - ../backend/generated_files:/app/generated_files
+      - ../backend/miniverse_stores:/app/miniverse_stores
+      - ../backend/vector_store:/app/vector_store
+      - ../backend/saved_responses:/app/saved_responses
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      websearch:
+        condition: service_healthy
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:7000/api/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Frontend Service
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: chatapp-frontend
+    restart: unless-stopped
+    ports:
+      - "5160:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - chatapp-network
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/" ]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: chatapp-nginx
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-11000}:80"
+      - "${HTTPS_PORT:-11080}:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../backend/certs:/etc/nginx/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - chatapp-network
+
+networks:
+  chatapp-network:
+    driver: bridge

@@ -1,0 +1,114 @@
+# Backend Persistent Volumes
+# All PVs bound to corresponding PVCs
+# StorageClass: chatapp-storage
+
+---
+# User Files Persistent Volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backend-user-files-pv
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: chatapp
+    name: backend-user-files-pvc
+  hostPath:
+    path: /mnt/data/chatapp/backend/user_files
+    type: DirectoryOrCreate
+
+---
+# Generated Files Persistent Volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backend-generated-files-pv
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: chatapp
+    name: backend-generated-files-pvc
+  hostPath:
+    path: /mnt/data/chatapp/backend/generated_files
+    type: DirectoryOrCreate
+
+---
+# Miniverse Stores Persistent Volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backend-miniverse-pv
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: chatapp
+    name: backend-miniverse-pvc
+  hostPath:
+    path: /mnt/data/chatapp/backend/miniverse_stores
+    type: DirectoryOrCreate
+
+---
+# Vector Store Persistent Volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backend-vector-store-pv
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: chatapp
+    name: backend-vector-store-pvc
+  hostPath:
+    path: /mnt/data/chatapp/backend/vector_store
+    type: DirectoryOrCreate
+
+---
+# Saved Responses Persistent Volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backend-saved-responses-pv
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  capacity:
+    storage: 2Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: chatapp
+    name: backend-saved-responses-pvc
+  hostPath:
+    path: /mnt/data/chatapp/backend/saved_responses
+    type: DirectoryOrCreate
+

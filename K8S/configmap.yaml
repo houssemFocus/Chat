@@ -1,0 +1,83 @@
+# ChatApp ConfigMap - Environment Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chatapp-config
+  namespace: chatapp
+data:
+  # Inference Backend
+  INFERENCE_BACKEND: "ollama"
+  
+  # Ollama Configuration (Localhost)
+  OLLAMA_BASE_URL: "http://localhost:11434"
+  OLLAMA_API_KEY: ""
+  OLLAMA_VERIFY_SSL: "false"
+
+  # Vision Model Configuration (Localhost)
+  OLLAMA_VISION_BASE_URL: "http://localhost:11434"
+  OLLAMA_VISION_API_KEY: ""
+  OLLAMA_VISION_MODEL: "qwen3-vl:8b"
+  OLLAMA_PDF_IMAGE_MODEL: "qwen3-vl:4b"
+  OLLAMA_VISION_VERIFY_SSL: "false"
+
+  # vLLM Configuration (Disabled/Redirected to local Ollama)
+  VLLM_BASE_URL: "http://localhost:11434/v1"
+  VLLM_API_KEY: ""
+  VLLM_MODEL: "qwen3:8b"
+  VLLM_TIMEOUT: "120.0"
+  VLLM_VERIFY_SSL: "false"
+
+  # Embedding Configuration (172.21.29.2)
+  EMBEDDING_BACKEND: "ollama"
+  OLLAMA_EMBEDDING_MODEL: "qwen3-embedding:8b"
+  OLLAMA_EMBEDDING_DIMENSION: "4096"
+  VLLM_EMBEDDING_BASE_URL: "http://vllm-embedding:8000/v1"
+  VLLM_EMBEDDING_MODEL: "qwen3-embedding:8b"
+  VLLM_EMBEDDING_DIMENSION: "4096"
+  
+  # Database Configuration
+  CHATAPP_DB_HOST: "postgres-service"
+  CHATAPP_DB_PORT: "5432"
+  CHATAPP_DB_NAME: "chatapp"
+  CHATAPP_DB_USER: "chatapp_user"
+  
+  # Qdrant Configuration
+  QDRANT_HOST: "qdrant-service"
+  QDRANT_PORT: "6333"
+  QDRANT_GRPC_PORT: "6334"
+  
+  # RAG Configuration
+  RAG_SIZE_THRESHOLD: "2000"
+  RAG_CHUNK_SIZE: "1000"
+  RAG_CHUNK_OVERLAP: "200"
+  RAG_TOP_K: "5"
+  MINIVERSE_CHUNK_SIZE: "800"
+  MINIVERSE_CHUNK_OVERLAP: "150"
+  MINIVERSE_TOP_K: "8"
+  
+  # Mini Verse Inference (uses Ollama directly)
+  MINIVERSE_INFERENCE_MODEL: "qwen3.5:35b"
+  
+  # General Settings
+  MAX_RETRIES: "3"
+  CONNECTION_TIMEOUT: "30"
+  BATCH_SIZE: "100"
+  
+  # Flask Settings
+  FLASK_ENV: "production"
+  FLASK_DEBUG: "False"
+  BACKEND_PORT: "7000"
+  PYTHONUNBUFFERED: "1"
+  
+  # AD Authentication
+  AD_API_URL: "http://localhost:8080/auth/login"
+  AD_API_TIMEOUT: "30"
+  AD_ADMIN_USERS: "JRAD.HOUSSEM"
+  
+  # Web Search Service
+  WEBSEARCH_SERVICE_URL: "http://websearch-service:8001"
+  
+  # GPU Monitor Configuration
+  GPU_MONITOR_HOST: "localhost"
+  GPU_MONITOR_PORT: "9876"
+

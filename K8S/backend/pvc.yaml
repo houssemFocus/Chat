@@ -1,0 +1,87 @@
+# Backend Persistent Volume Claims
+# All PVCs use chatapp-storage StorageClass and are bound to corresponding PVs
+
+---
+# User Files PVC - Bound to: backend-user-files-pv (5Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-user-files-pvc
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# Generated Files PVC - Bound to: backend-generated-files-pv (5Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-generated-files-pvc
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# Miniverse Stores PVC - Bound to: backend-miniverse-pv (5Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-miniverse-pvc
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# Vector Store PVC - Bound to: backend-vector-store-pv (5Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-vector-store-pvc
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# Saved Responses PVC - Bound to: backend-saved-responses-pv (2Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-saved-responses-pvc
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  storageClassName: chatapp-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

@@ -1,0 +1,102 @@
+# Backend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: chatapp
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: hciacr.azurecr.io/chatapp-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 7000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: chatapp-config
+            - secretRef:
+                name: chatapp-secrets
+          env:
+            - name: FLASK_APP
+              value: "app.py"
+            # Proxy Configuration - Backend must NOT use proxy for internal IPs
+            - name: HTTP_PROXY
+              value: ""
+            - name: HTTPS_PROXY
+              value: ""
+            - name: http_proxy
+              value: ""
+            - name: https_proxy
+              value: ""
+            - name: NO_PROXY
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,10.244.0.0/16,10.96.0.0/12"
+            - name: no_proxy
+              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,10.244.0.0/16,10.96.0.0/12"
+          volumeMounts:
+            - name: user-files
+              mountPath: /app/user_files
+            - name: generated-files
+              mountPath: /app/generated_files
+            - name: miniverse-stores
+              mountPath: /app/miniverse_stores
+            - name: vector-store
+              mountPath: /app/vector_store
+            - name: saved-responses
+              mountPath: /app/saved_responses
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "1000m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 7000
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 7000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+      # PRODUCTION MODE: Using PVC for persistent storage
+      volumes:
+        - name: user-files
+          persistentVolumeClaim:
+            claimName: backend-user-files-pvc
+        - name: generated-files
+          persistentVolumeClaim:
+            claimName: backend-generated-files-pvc
+        - name: miniverse-stores
+          persistentVolumeClaim:
+            claimName: backend-miniverse-pvc
+        - name: vector-store
+          persistentVolumeClaim:
+            claimName: backend-vector-store-pvc
+        - name: saved-responses
+          persistentVolumeClaim:
+            claimName: backend-saved-responses-pvc
+
+      imagePullSecrets:
+      - name: guidesecret
+
+
+
+

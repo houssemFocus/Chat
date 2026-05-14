@@ -1,0 +1,147 @@
+import { useState, useEffect } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ChatProvider } from './contexts/ChatContext';
+import { NotificationProvider } from './contexts/NotificationContext';
+import { MiniVerseProvider, useMiniVerse } from './contexts/MiniVerseContext';
+import { Sidebar } from './components/Sidebar';
+import { ChatContainer } from './components/ChatContainer';
+import { Settings } from './components/Settings';
+
+import { Login } from './components/Login';
+import { SharedConversation } from './components/SharedConversation';
+import { MiniVerseSidebar } from './components/MiniVerseSidebar';
+import { MiniVerseChat } from './components/MiniVerseChat';
+import { MiniVerseEditor } from './components/MiniVerseEditor';
+import { MiniVerse } from './types';
+import './styles/App.css';
+
+type AppView = 'chat' | 'miniVerseEditor';
+
+// Simple router to check if we're on a shared conversation page
+function useRouter() {
+  const [path, setPath] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const handlePopState = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const isSharedPage = path.startsWith('/shared/');
+  const shareToken = isSharedPage ? path.split('/shared/')[1] : null;
+
+  return { path, isSharedPage, shareToken };
+}
+
+function MainApp() {
+  const { currentMiniVerse, selectMiniVerse } = useMiniVerse();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [currentView, setCurrentView] = useState<AppView>('chat');
+  const [editingMiniVerse, setEditingMiniVerse] = useState<MiniVerse | null>(null);
+
+  const handleOpenMiniVerseEditor = (mv?: MiniVerse) => {
+    setEditingMiniVerse(mv || null);
+    setCurrentView('miniVerseEditor');
+  };
+
+  const handleCloseMiniVerseEditor = () => {
+    setCurrentView('chat');
+    setEditingMiniVerse(null);
+  };
+
+  const handleMiniVerseComplete = async (miniVerseId: string) => {
+    await selectMiniVerse(miniVerseId);
+    setCurrentView('chat');
+    setEditingMiniVerse(null);
+  };
+
+  const renderMainContent = () => {
+    switch (currentView) {
+      case 'miniVerseEditor':
+        return (
+          <MiniVerseEditor
+            editMiniVerse={editingMiniVerse}
+            onClose={handleCloseMiniVerseEditor}
+            onComplete={handleMiniVerseComplete}
+          />
+        );
+      default:
+        return currentMiniVerse ? <MiniVerseChat /> : <ChatContainer />;
+    }
+  };
+
+  return (
+    <div className="app">
+      <Sidebar
+        onOpenSettings={() => setSettingsOpen(true)}
+        miniVerseSection={
+          <MiniVerseSidebar
+            onOpenMiniVerseSettings={handleOpenMiniVerseEditor}
+            onCreateMiniVerse={() => handleOpenMiniVerseEditor()}
+          />
+        }
+      />
+      {renderMainContent()}
+      <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </div>
+  );
+}
+
+function AppContent() {
+  const { isAuthenticated, isLoading, user } = useAuth();
+
+  console.log('🎯 APP - Render state:', { isAuthenticated, isLoading, user });
+
+  // Show loading spinner while checking authentication
+  if (isLoading) {
+    console.log('⏳ APP - Showing loading spinner');
+    return (
+      <div className="loading-spinner">
+        <div className="spinner"></div>
+      </div>
+    );
+  }
+
+  // Show login if not authenticated (OIDC handles registration automatically)
+  if (!isAuthenticated) {
+    console.log('🔒 APP - Not authenticated, showing OIDC login');
+    return <Login />;
+  }
+
+  console.log('✅ APP - Authenticated! Showing main app');
+
+  // Show main app if authenticated
+  return (
+    <NotificationProvider>
+      <ChatProvider>
+        <MiniVerseProvider>
+          <MainApp />
+        </MiniVerseProvider>
+      </ChatProvider>
+    </NotificationProvider>
+  );
+}
+
+function App() {
+  const { isSharedPage, shareToken } = useRouter();
+
+  // If on shared page, render without AuthProvider (no auth required)
+  if (isSharedPage && shareToken) {
+    return (
+      <NotificationProvider>
+        <SharedConversation shareToken={shareToken} />
+      </NotificationProvider>
+    );
+  }
+
+  // Normal app with authentication
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}
+
+export default App;
+
