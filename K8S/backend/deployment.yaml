@@ -1,4 +1,3 @@
-# Backend Deployment
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,7 +6,7 @@ metadata:
   labels:
     app: backend
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: backend
@@ -31,7 +30,10 @@ spec:
           env:
             - name: FLASK_APP
               value: "app.py"
-            # Proxy Configuration - Backend must NOT use proxy for internal IPs
+            # Oracle Unicode support - required for emoji storage
+            - name: NLS_LANG
+              value: ".AL32UTF8"
+            # Proxy Configuration - Backend must NOT use proxy for internal IPs and Oracle DB host
             - name: HTTP_PROXY
               value: ""
             - name: HTTPS_PROXY
@@ -41,9 +43,9 @@ spec:
             - name: https_proxy
               value: ""
             - name: NO_PROXY
-              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,dbdept-scan,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
             - name: no_proxy
-              value: "localhost,127.0.0.1,postgres-service,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,dbdept-scan,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
           volumeMounts:
             - name: user-files
               mountPath: /app/user_files
@@ -57,11 +59,11 @@ spec:
               mountPath: /app/saved_responses
           resources:
             requests:
-              memory: "2Gi"
+              memory: "1Gi"
               cpu: "1000m"
             limits:
-              memory: "4Gi"
-              cpu: "2000m"
+              memory: "2Gi"
+              cpu: "1200m"
           livenessProbe:
             httpGet:
               path: /api/health
@@ -96,7 +98,3 @@ spec:
 
       imagePullSecrets:
       - name: guidesecret
-
-
-
-

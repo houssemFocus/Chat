@@ -16,7 +16,7 @@ from typing import Dict, Any, Optional, Tuple
 from io import BytesIO
 
 # Database integration
-from database_pg import GeneratedFileDatabase
+from database_oracle import GeneratedFileDatabase
 
 # DOCX generation
 from docx import Document as DocxDocument

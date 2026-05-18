@@ -30,11 +30,11 @@ spec:
               mountPath: /qdrant/storage
           resources:
             requests:
-              memory: "2Gi"
-              cpu: "1000m"
+              memory: "512Mi"
+              cpu: "200m"
             limits:
-              memory: "4Gi"
-              cpu: "2000m"
+              memory: "1Gi"
+              cpu: "300m"
           livenessProbe:
             httpGet:
               path: /

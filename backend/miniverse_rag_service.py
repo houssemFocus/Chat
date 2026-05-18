@@ -426,9 +426,10 @@ class MiniVerseRAGService:
             )
 
             # Retrieve nodes
+            logger.info(f"[MiniVerse RAG] Retrieving from collection: {collection_name}")
             nodes_with_scores: List[NodeWithScore] = retriever.retrieve(query)
 
-            logger.info(f"[MiniVerse RAG] Found {len(nodes_with_scores)} results")
+            logger.info(f"[MiniVerse RAG] Found {len(nodes_with_scores)} matches in '{collection_name}'")
 
             # Format results with detailed metadata
             chunks = []

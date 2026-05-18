@@ -54,10 +54,18 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
   // Notify parent about blocking status
   useEffect(() => {
     if (onBlockingChange) {
-      // If we're not on the 'type' step, we have selected a type or are editing
-      // and thus we should block navigation
-      onBlockingChange(currentStep !== 'type');
+      // If we're not on the 'type' step or the 'test' step, we have selected a type or are editing
+      // and thus we should block navigation.
+      // We allow navigation in 'test' step because the creation is mostly done.
+      onBlockingChange(currentStep !== 'type' && currentStep !== 'test');
     }
+
+    return () => {
+      // Unblock on unmount
+      if (onBlockingChange) {
+        onBlockingChange(false);
+      }
+    };
   }, [currentStep, onBlockingChange]);
 
   // Form state

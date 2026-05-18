@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Reset admin password to admin123
-Uses PostgreSQL database.
 """
 
-from database_pg import get_db_connection, hash_password, UserDatabase
+from database_oracle import get_db_connection, hash_password, UserDatabase
 
 password = "admin123"
 password_hash = hash_password(password)

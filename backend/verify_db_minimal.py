@@ -23,23 +23,22 @@ sys.modules['document_generator'] = MagicMock()
 sys.modules['llmverse_service'] = MagicMock()
 sys.modules['ollama_service'] = MagicMock()
 sys.modules['llm_config'] = MagicMock()
-sys.modules['psycopg2'] = MagicMock()
-sys.modules['psycopg2.extras'] = MagicMock()
+sys.modules['oracledb'] = MagicMock()
 
-# Force environment variables for database_pg
-os.environ['DATABASE_URL'] = 'postgresql://user:pass@localhost:5432/dbname'
+# Force environment variables for database_oracle
+os.environ['CHATAPP_ORACLE_DB_HOST'] = 'localhost'
 
-import database_pg
+import database_oracle
 
 def test_db_methods():
-    print("Verifying MiniVerseDatabase methods in database_pg.py...")
-    mv_db = database_pg.MiniVerseDatabase
+    print("Verifying MiniVerseDatabase methods in database_oracle.py...")
+    mv_db = database_oracle.MiniVerseDatabase
     
     # Check if get_conversation exists
     assert hasattr(mv_db, 'get_conversation'), "get_conversation missing!"
     
     # Mock connection
-    with patch('database_pg.get_db_connection') as mock_conn_ctx:
+    with patch('database_oracle.get_db_connection') as mock_conn_ctx:
         mock_conn = MagicMock()
         mock_cursor = MagicMock()
         mock_conn_ctx.return_value.__enter__.return_value = mock_conn

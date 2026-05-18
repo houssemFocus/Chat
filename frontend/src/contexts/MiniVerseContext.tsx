@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { MiniVerse, MiniVerseConversation, MiniVerseMessage, MiniVerseURL, MiniVerseDocument } from '../types';
 
@@ -58,6 +58,13 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [conversations, setConversations] = useState<MiniVerseConversation[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Ref to track the latest values to avoid stale closure issues
+  const conversationsRef = useRef<MiniVerseConversation[]>([]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
   const getFetchOptions = useCallback((options: RequestInit = {}): RequestInit => ({
     ...options,
     credentials: 'include',
@@ -89,11 +96,58 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [isAuthenticated, loadMiniVerses]);
 
+  const loadConversations = useCallback(async (miniVerseId: string) => {
+    if (!isAuthenticated) return [];
+    try {
+      setIsLoading(true);
+      const response = await fetch(`/api/miniverses/${miniVerseId}/conversations`, getFetchOptions());
+      if (response.ok) {
+        const data = await response.json();
+        const incoming = data.conversations || [];
+        
+        // Merge seamlessly: keep conversations from other MiniVerses, keep pending saves,
+        // and ALWAYS prefer local messages if local state has more than the database 
+        // (which happens during active stream generation)
+        setConversations(prev => {
+          const merged = [...prev];
+          
+          for (const newConv of incoming) {
+            const idx = merged.findIndex(c => c.id === newConv.id);
+            if (idx >= 0) {
+              // Local array has it. Compare message counts to protect active streams.
+              const localCount = merged[idx].messages?.length || 0;
+              const newCount = newConv.messages?.length || 0;
+              
+              if (localCount >= newCount && localCount > 0) {
+                // Keep local streaming messages, but update metadata
+                merged[idx] = { ...newConv, messages: merged[idx].messages, isPendingSave: merged[idx].isPendingSave };
+              } else {
+                merged[idx] = newConv;
+              }
+            } else {
+              merged.push(newConv);
+            }
+          }
+          
+          return merged;
+        });
+        
+        return incoming;
+      }
+      return [];
+    } catch (error) {
+      console.error('Error loading conversations:', error);
+      return [];
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated, getFetchOptions]);
+
   const selectMiniVerse = useCallback(async (id: string | null) => {
     if (!id) {
       setCurrentMiniVerse(null);
       setCurrentConversation(null);
-      setConversations([]);  // Clear conversations when deselecting Mini Verse
+      // Removed setConversations([]) to preserve background states globally
       return;
     }
     try {
@@ -102,7 +156,7 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const data = await response.json();
         setCurrentMiniVerse(data.miniverse);
         setCurrentConversation(null);
-        setConversations([]);  // Clear conversations when switching Mini Verses to prevent cross-contamination
+        // Removed setConversations([]) to preserve background states across Verses
       }
     } catch (error) {
       console.error('Error selecting Mini Verse:', error);
@@ -357,33 +411,6 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     return null;
   }, [getFetchOptions]);
-
-  const loadConversations = useCallback(async (miniVerseId: string): Promise<MiniVerseConversation[]> => {
-    try {
-      const response = await fetch(`/api/miniverses/${miniVerseId}/conversations`, getFetchOptions());
-      if (response.ok) {
-        const data = await response.json();
-        const convs = (data.conversations || []).map((c: { id: string; title: string; created_at?: number; updated_at?: number }) => ({
-          id: c.id,
-          mini_verse_id: miniVerseId,
-          title: c.title || 'Chat',
-          createdAt: c.created_at || Date.now(),
-          updatedAt: c.updated_at || Date.now(),
-          messages: [],
-        }));
-        // Only update global conversations state if loading for the current Mini Verse
-        // This prevents corrupting the global state when expanding other Mini Verses in the sidebar
-        if (currentMiniVerse?.id === miniVerseId) {
-          setConversations(convs);
-        }
-        return convs;
-      }
-    } catch (error) {
-      console.error('Error loading conversations:', error);
-    }
-    return [];
-  }, [getFetchOptions, currentMiniVerse?.id]);
-
   const selectConversation = useCallback(async (id: string | null, miniVerseId?: string) => {
     if (!id) {
       setCurrentConversation(null);
@@ -398,6 +425,23 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (miniVerseId && miniVerseId !== currentMiniVerse?.id) {
       await selectMiniVerse(miniVerseId);
     }
+
+    // Check if conversation is already loaded (use current state via ref, not stale closure)
+    const localConv = conversationsRef.current.find(c => c.id === id);
+
+    // If the target conversation is pending, just select it from local state
+    if (localConv?.isPendingSave) {
+      setCurrentConversation(localConv);
+      return;
+    }
+
+    // If conversation is already loaded with messages, use it directly!
+    // This perfectly preserves any background streaming state that hasn't been saved to DB yet.
+    if (localConv && localConv.messages && localConv.messages.length > 0) {
+      setCurrentConversation(localConv);
+      return;
+    }
+
     try {
       const response = await fetch(
         `/api/miniverses/${mvId}/conversations/${id}/messages`,

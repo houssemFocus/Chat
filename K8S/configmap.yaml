@@ -6,14 +6,13 @@ metadata:
   namespace: chatapp
 data:
   # Inference Backend
-  INFERENCE_BACKEND: "vllm"
+  INFERENCE_BACKEND: "LLMVerse"
   
   # Ollama Configuration (172.21.29.2 - for embeddings only, via nginx HTTPS)
   OLLAMA_BASE_URL: "https://172.21.29.2"
   OLLAMA_API_KEY: "ATJ-OLLAMA-0d28d0acdf159a00b22ed8b28ffef456-wE4HtBADSkZhJSGa-PROD-2026"
   OLLAMA_VERIFY_SSL: "false"
 
-  # Vision Model Configuration (172.21.29.2 - for all image processing, via nginx HTTPS)
   # Vision Model Configuration (172.21.29.2 - for all image processing, via nginx HTTPS)
   # Updated to match local configuration (32b for main vision, 4b for PDF efficiency)
   OLLAMA_VISION_BASE_URL: "https://172.21.29.2"
@@ -29,6 +28,15 @@ data:
   VLLM_TIMEOUT: "120.0"
   VLLM_VERIFY_SSL: "false"
 
+  # LLMVerse Configuration (172.21.29.3:8000)
+  LLMVERSE_BASE_URL: "http://172.21.29.3:8000/v1"
+  LLMVERSE_API_HOST: "172.21.29.3"
+  LLMVERSE_API_PORT: "8000"
+  LLMVERSE_API_KEY: "sk-llmverse-900c94c99bb3b78eee785257ac59ee4b606e4857ea3a676c03787767791472b6"
+  LLMVERSE_MODEL: "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+  LLMVERSE_TIMEOUT: "120.0"
+  LLMVERSE_VERIFY_SSL: "false"
+
   # Embedding Configuration (172.21.29.2)
   EMBEDDING_BACKEND: "ollama"
   OLLAMA_EMBEDDING_MODEL: "qwen3-embedding:8b"
@@ -37,11 +45,13 @@ data:
   VLLM_EMBEDDING_MODEL: "qwen3-embedding:8b"
   VLLM_EMBEDDING_DIMENSION: "4096"
   
-  # Database Configuration
-  CHATAPP_DB_HOST: "postgres-service"
-  CHATAPP_DB_PORT: "5432"
-  CHATAPP_DB_NAME: "chatapp"
-  CHATAPP_DB_USER: "chatapp_user"
+  # Oracle Database Configuration (Company Environment - External Oracle)
+  # Connects directly to company Oracle DB
+  # =====================================================================
+  CHATAPP_ORACLE_DB_HOST: "DBDEPT-scan.bank-sud.tn"
+  CHATAPP_ORACLE_DB_PORT: "1521"
+  CHATAPP_ORACLE_DB_NAME: "DEPTABT"
+  CHATAPP_ORACLE_DB_USER: "CHATABT"
   
   # Qdrant Configuration
   QDRANT_HOST: "qdrant-service"
@@ -82,4 +92,3 @@ data:
   # GPU Monitor Configuration
   GPU_MONITOR_HOST: "172.21.29.2"
   GPU_MONITOR_PORT: "7600"
-

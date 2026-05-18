@@ -1,7 +1,7 @@
 """
 LLMVerse Service Module - Chat inference using LLMVerse API via OpenAI library.
 Provides streaming chat completions with thinking tokens support.
-Fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf (not changeable)
+Fixed model: Qwen3.6-35B-A3B-UD-Q4_K_M.gguf (not changeable)
 """
 
 import os
@@ -13,7 +13,7 @@ from openai import OpenAI
 LLMVERSE_API_HOST = os.getenv("LLMVERSE_API_HOST", "172.21.29.3")
 LLMVERSE_API_PORT = int(os.getenv("LLMVERSE_API_PORT", "8000"))
 LLMVERSE_API_KEY = os.getenv("LLMVERSE_API_KEY", "sk-llmverse-900c94c99bb3b78eee785257ac59ee4b606e4857ea3a676c03787767791472b6")
-LLMVERSE_MODEL = "Qwen3.5-35B-A3B-Q4_K_M.gguf"  # Fixed model, not changeable
+LLMVERSE_MODEL = "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"  # Fixed model, not changeable
 LLMVERSE_BASE_URL = f"http://{LLMVERSE_API_HOST}:{LLMVERSE_API_PORT}"
 
 # Initialize OpenAI client for LLMVerse

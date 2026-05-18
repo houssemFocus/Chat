@@ -85,3 +85,11 @@ v3_deployment_announcement.md
 # Test files
 test_*.py
 
+# Certificates and Secrets
+Cert chatabt/
+*.key
+*.cer
+
+# Local Data / Vector DB Data
+backend/miniverse_qdrant/collection/
+backend/qdrant_data/

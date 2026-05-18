@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 Create a registration token for testing.
-Uses PostgreSQL database.
 """
-from database_pg import TokenDatabase
+from database_oracle import TokenDatabase
 
 def main():
     print("Creating registration token...")

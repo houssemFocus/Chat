@@ -45,5 +45,5 @@ litellm
 # Document generation
 reportlab>=4.0.0
 
-# PostgreSQL database
-psycopg2-binary>=2.9.0
+# Oracle database array
+oracledb>=2.0.0

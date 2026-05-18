@@ -53,11 +53,8 @@ export const MiniVerseChat: React.FC = () => {
       if (!isStillSameConv) {
         console.log(`[MiniVerse Streaming] Switched from ${streamingConvId} to ${currentConvId}, resetting states`);
         setIsStreaming(false);
-        // Abort on conversation switch if streaming
-        if (abortControllerRef.current) {
-          abortControllerRef.current.abort();
-          abortControllerRef.current = null;
-        }
+        // We intentionally DO NOT abort the controller here so that the generation
+        // continues in the background (like standard chat does)
       } else {
         // Just update the reference to the new ID to follow the conversation
         streamingConversationIdRef.current = currentConvId;

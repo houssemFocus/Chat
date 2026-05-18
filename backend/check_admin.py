@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
 Check if admin exists and create one if needed.
-Uses PostgreSQL database.
 """
 import sys
-from database_pg import UserDatabase
+from database_oracle import UserDatabase
 
 def main():
     print("Checking for admin account...")

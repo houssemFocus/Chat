@@ -662,14 +662,16 @@ class RAGService:
             primary_collection = self._get_collection_name(user_id, conversation_id)
             collections_to_search.append(primary_collection)
 
-            # Also search user's default collection if we're searching a conversation-specific one
-            # This ensures we find documents that were indexed without conversation_id
-            if conversation_id and user_id:
-                default_collection = self._get_collection_name(user_id, None)
-                if default_collection != primary_collection:
-                    collections_to_search.append(default_collection)
+            # NOTE: Fallback to user's default collection is disabled to ensure 
+            # strict conversation-level isolation. If a document is indexed in a 
+            # conversation, it stays in that conversation.
+            
+            # if conversation_id and user_id:
+            #     default_collection = self._get_collection_name(user_id, None)
+            #     if default_collection != primary_collection:
+            #         collections_to_search.append(default_collection)
 
-            logger.info(f"[RAG] Searching collections {collections_to_search} for: {query[:80]}...")
+            logger.info(f"[RAG] Searching isolated collection(s) {collections_to_search} for: {query[:80]}...")
 
             # Search each collection
             for collection_name in collections_to_search:

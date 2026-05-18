@@ -111,9 +111,13 @@ export const ChatContainer: React.FC = () => {
     let modelToUse = settings.model;
     let useOllamaVision = false;
 
-    // If there are images, switch to Ollama vision model (LLMVerse doesn't support vision)
-    // This logic mirrors the backend auto-switch for robustness
-    if (hasImages) {
+    // Check if the current model is the default multimodal LLMVerse model
+    // This model handles images natively, so we don't need to switch to a vision-specific model
+    const DEFAULT_MULTIMODAL_MODEL = 'Qwen3.5-35B-A3B-Q4_K_M.gguf';
+    const isMultimodalModel = settings.model === DEFAULT_MULTIMODAL_MODEL || settings.model === 'auto' || !settings.model;
+
+    // If there are images, switch to Ollama vision model ONLY if the current model is not multimodal
+    if (hasImages && !isMultimodalModel) {
       try {
         // Fetch the configured vision model from backend settings
         const response = await fetch('/api/settings/llm', { credentials: 'include' });
@@ -121,7 +125,7 @@ export const ChatContainer: React.FC = () => {
           const data = await response.json();
           const visionModel = data.vision_model || 'qwen3-vl:32b';
 
-          console.log(`[Vision Switch] Images detected, switching to Ollama with ${visionModel}`);
+          console.log(`[Vision Switch] Images detected, switching from ${settings.model} to ${visionModel}`);
           modelToUse = visionModel;
           useOllamaVision = true;
 
@@ -150,6 +154,8 @@ export const ChatContainer: React.FC = () => {
           'info'
         );
       }
+    } else if (hasImages && isMultimodalModel) {
+      console.log(`[Vision] Images detected. ${settings.model || 'Default'} is multimodal, using native vision capabilities.`);
     }
 
     // Build the message content with file attachments for API

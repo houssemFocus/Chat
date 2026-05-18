@@ -9,10 +9,10 @@ from unittest.mock import MagicMock, patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Mock environment variables and dependencies before importing app
-os.environ['DATABASE_URL'] = 'postgresql://user:pass@localhost:5432/dbname' # Dummy URL
+os.environ['CHATAPP_ORACLE_DB_HOST'] = 'localhost' # Dummy for mocking
 
-with patch('database_pg.get_db_connection'), \
-     patch('database_pg.init_database'), \
+with patch('database_oracle.get_db_connection'), \
+     patch('database_oracle.init_database'), \
      patch('flask.session', {}), \
      patch('auth_middleware.get_current_user') as mock_get_user:
     
@@ -20,7 +20,7 @@ with patch('database_pg.get_db_connection'), \
     mock_get_user.return_value = {'id': 1, 'username': 'testuser'}
     
     from app import app
-    from database_pg import MiniVerseDatabase
+    from database_oracle import MiniVerseDatabase
 
     def test_miniverse_chat_persistence():
         print("Testing Mini Verse chat persistence fix...")

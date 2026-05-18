@@ -1093,6 +1093,9 @@ class ConversationDatabase:
                     (id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens))
+                cursor.execute('''
+                    UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?
+                ''', (conversation_id,))
                 conn.commit()
                 return True
         except Exception as e:

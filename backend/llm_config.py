@@ -1,7 +1,7 @@
 """
 Centralized LLM Configuration Module
 Handles LLMVerse API and Ollama configuration.
-LLMVerse is used for inference (fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf).
+LLMVerse is used for inference (fixed model: Qwen3.6-35B-A3B-UD-Q4_K_M.gguf).
 Ollama is used for embeddings and vision models.
 Embedding settings are fetched from database (admin configurable).
 """
@@ -10,12 +10,12 @@ import os
 from typing import Optional, Dict, Any
 
 # ==================== LLMVERSE API CONFIGURATION ====================
-# Primary inference backend - Fixed model: Qwen3.5-35B-A3B-Q4_K_M.gguf (not changeable)
+# Primary inference backend - Fixed model: Qwen3.6-35B-A3B-UD-Q4_K_M.gguf (not changeable)
 
 LLMVERSE_API_HOST = os.getenv("LLMVERSE_API_HOST", "172.21.29.3")
 LLMVERSE_API_PORT = int(os.getenv("LLMVERSE_API_PORT", "8000"))
 LLMVERSE_API_KEY = os.getenv("LLMVERSE_API_KEY", "")
-LLMVERSE_MODEL = "Qwen3.5-35B-A3B-Q4_K_M.gguf"  # Fixed model
+LLMVERSE_MODEL = "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"  # Fixed model
 LLMVERSE_BASE_URL = f"http://{LLMVERSE_API_HOST}:{LLMVERSE_API_PORT}"
 
 # ==================== OLLAMA CONFIGURATION ====================
@@ -137,7 +137,7 @@ def _get_embedding_settings_from_db() -> Dict[str, Any]:
 
     try:
         # Import here to avoid circular imports
-        from database_pg import SystemSettingsDatabase
+        from database_oracle import SystemSettingsDatabase
         settings = SystemSettingsDatabase.get_embedding_settings()
         _embedding_settings_cache = settings
         return settings
@@ -218,7 +218,7 @@ def _get_llm_settings_from_db() -> Dict[str, Any]:
 
     try:
         # Import here to avoid circular imports
-        from database_pg import SystemSettingsDatabase
+        from database_oracle import SystemSettingsDatabase
         settings = SystemSettingsDatabase.get_llm_settings()
         _llm_settings_cache = settings
         return settings
@@ -263,7 +263,7 @@ def _get_vision_settings_from_db() -> Dict[str, Any]:
 
     try:
         # Import here to avoid circular imports
-        from database_pg import SystemSettingsDatabase
+        from database_oracle import SystemSettingsDatabase
         settings = SystemSettingsDatabase.get_vision_settings()
         _vision_settings_cache = settings
         return settings

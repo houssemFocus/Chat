@@ -1,26 +1,4 @@
 services:
-  # PostgreSQL Database
-  postgres:
-    image: postgres:16-alpine
-    container_name: chatapp-postgres
-    restart: unless-stopped
-    environment:
-      - POSTGRES_DB=${CHATAPP_DB_NAME:-chatapp}
-      - POSTGRES_USER=${CHATAPP_DB_USER:-chatapp_user}
-      - POSTGRES_PASSWORD=${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
-    ports:
-      - "${CHATAPP_DB_PORT:-5433}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./backend/db_init:/docker-entrypoint-initdb.d:ro
-    networks:
-      - chatapp-network
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${CHATAPP_DB_USER:-chatapp_user} -d ${CHATAPP_DB_NAME:-chatapp}" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
   # Qdrant Vector Database
   qdrant:
@@ -57,7 +35,7 @@ services:
       - CONNECTION_TIMEOUT=${CONNECTION_TIMEOUT:-180}
       - HTTP_PROXY=${HTTP_PROXY:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
-      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,postgres,qdrant,chatapp-postgres,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,qdrant,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3,host.docker.internal}
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "websearch:127.0.0.1"
@@ -108,12 +86,13 @@ services:
       - OLLAMA_PDF_IMAGE_MODEL=${OLLAMA_PDF_IMAGE_MODEL:-qwen3-vl:4b}
       - OLLAMA_VISION_VERIFY_SSL=${OLLAMA_VISION_VERIFY_SSL:-false}
       - OLLAMA_VISION_ENABLE_THINKING=${OLLAMA_VISION_ENABLE_THINKING:-false} # Disable thinking for speed
-      # PostgreSQL Configuration
-      - CHATAPP_DB_HOST=chatapp-postgres
-      - CHATAPP_DB_PORT=5432
-      - CHATAPP_DB_NAME=${CHATAPP_DB_NAME:-chatapp}
-      - CHATAPP_DB_USER=${CHATAPP_DB_USER:-chatapp_user}
-      - CHATAPP_DB_PASSWORD=${CHATAPP_DB_PASSWORD:-ChatApp2026!Secure}
+      # Oracle Configuration (Company Environment: DBDEPT-scan.bank-sud.tn/DEPTABT)
+      - NLS_LANG=.AL32UTF8
+      - CHATAPP_ORACLE_DB_HOST=${CHATAPP_ORACLE_DB_HOST:-DBDEPT-scan.bank-sud.tn}
+      - CHATAPP_ORACLE_DB_PORT=${CHATAPP_ORACLE_DB_PORT:-1521}
+      - CHATAPP_ORACLE_DB_NAME=${CHATAPP_ORACLE_DB_NAME:-DEPTABT}
+      - CHATAPP_ORACLE_DB_USER=${CHATAPP_ORACLE_DB_USER:-CHATABT}
+      - CHATAPP_ORACLE_DB_PASSWORD=${CHATAPP_ORACLE_DB_PASSWORD:-N8d2siG6jgdfFpa4h16}
       # Qdrant Configuration
       - QDRANT_HOST=chatapp-qdrant
       - QDRANT_PORT=6333
@@ -139,7 +118,7 @@ services:
       - WEBSEARCH_SERVICE_URL=http://websearch:8001
       - HTTP_PROXY=${HTTP_PROXY:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
-      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,postgres,qdrant,chatapp-postgres,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,websearch,backend,qdrant,chatapp-qdrant,chatapp-websearch,chatapp-backend,172.21.29.2,172.21.29.3,host.docker.internal}
     volumes:
       - ./backend/user_files:/app/user_files
       - ./backend/generated_files:/app/generated_files
@@ -149,8 +128,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
-        condition: service_healthy
       qdrant:
         condition: service_healthy
       websearch:
@@ -209,7 +186,6 @@ networks:
     driver: bridge
 
 volumes:
-  postgres_data:
   qdrant_data:
   user_files:
   generated_files:

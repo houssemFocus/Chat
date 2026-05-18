@@ -12,7 +12,7 @@ All other users authenticate against the AD API.
 """
 
 from flask import Blueprint, request, jsonify, session
-from database_pg import UserDatabase, AuditLog
+from database_oracle import UserDatabase, AuditLog, DEFAULT_ADMIN_USERNAME
 from auth_middleware import set_user_session, clear_user_session
 from simulated_ad_auth import authenticate_with_ad
 
@@ -23,9 +23,9 @@ ad_auth_bp = Blueprint('ad_auth', __name__, url_prefix='/api/auth/oidc')
 # Alias for backwards compatibility
 oidc_bp = ad_auth_bp
 
-# Local users - these users authenticate locally against PostgreSQL, bypassing AD
-# AdminChatABT is the primary local admin (independent from AD)
-LOCAL_TEST_USERS = ['demo', 'user1', 'adminchatabt']
+# Local users - these users authenticate locally against Oracle DB, bypassing AD
+# DEFAULT_ADMIN_USERNAME is the primary local admin (independent from AD)
+LOCAL_TEST_USERS = ['demo', 'user1', DEFAULT_ADMIN_USERNAME.lower()]
 
 
 @ad_auth_bp.route('/login', methods=['POST'])

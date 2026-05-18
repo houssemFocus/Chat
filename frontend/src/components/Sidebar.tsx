@@ -1,5 +1,5 @@
 import React, { ReactNode, useState, useEffect, useRef, useCallback } from 'react';
-import { MessageSquarePlus, Trash2, Settings as SettingsIcon, FolderOpen, Share2, Menu, X, PanelLeftClose, PanelLeft, Clock } from 'lucide-react';
+import { MessageSquarePlus, Trash2, Settings as SettingsIcon, Share2, Menu, X, PanelLeftClose, PanelLeft, Clock } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,7 +19,7 @@ const MAX_SIDEBAR_WIDTH = 500;
 const DEFAULT_SIDEBAR_WIDTH = 260;
 const COLLAPSED_WIDTH = 0;
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileManager, onCloseFileManager, miniVerseSection, isNavigationBlocked }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileManager, miniVerseSection, isNavigationBlocked }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -135,16 +135,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
   const { confirm, success, error } = useNotification();
   const { } = useAuth();
 
-  const formatDate = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return t.today;
-    if (diffDays === 1) return t.yesterday;
-    if (diffDays < 7) return `${diffDays} ${t.daysAgo}`;
-    return date.toLocaleDateString();
-  };
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -322,7 +312,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
                   {conv.isTemporary && <Clock size={12} className="temporary-icon" />}
                   {conv.title}
                 </div>
-                <div className="conversation-date">{formatDate(conv.updatedAt)}</div>
               </div>
               <div className="conversation-actions">
                 {/* Hide share button for temporary conversations */}
@@ -356,10 +345,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onOpenFileMana
         {miniVerseSection}
 
         <div className="sidebar-footer">
+          {/* TEMPORARILY DISABLED FILE VIEW 
           <button className="settings-button" onClick={() => { if (!isNavigationBlocked) { onOpenFileManager(); closeMobileSidebar(); } }} disabled={isNavigationBlocked}>
             <FolderOpen size={20} />
             <span>{t.myFiles}</span>
           </button>
+          */}
           <button className="settings-button" onClick={() => { if (!isNavigationBlocked) { onOpenSettings(); closeMobileSidebar(); } }} disabled={isNavigationBlocked}>
             <SettingsIcon size={20} />
             <span>{t.settings}</span>

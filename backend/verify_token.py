@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Verify hardcoded auth token.
-Uses PostgreSQL database.
 """
-from database_pg import HARDCODED_AUTH_TOKEN
+from database_oracle import HARDCODED_AUTH_TOKEN
 
 print("=" * 70)
 print("✅ Testing Hardcoded Token")

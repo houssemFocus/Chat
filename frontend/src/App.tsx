@@ -57,6 +57,7 @@ function MainApp() {
     await selectMiniVerse(miniVerseId);
     setCurrentView('chat');
     setEditingMiniVerse(null);
+    setIsNavigationBlocked(false);
   };
 
   const renderMainContent = () => {

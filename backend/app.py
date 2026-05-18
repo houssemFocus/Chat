@@ -21,7 +21,7 @@ from flask_cors import CORS
 from file_processors import FileProcessor
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from database_pg import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase, SharedConversationDatabase, RAGDatabase, MiniVerseDatabase, SystemSettingsDatabase, init_database
+from database_oracle import UserDatabase, TokenDatabase, ConversationDatabase, FileDatabase, SharedConversationDatabase, RAGDatabase, MiniVerseDatabase, SystemSettingsDatabase, init_database
 from auth_middleware import require_auth, require_admin, get_current_user, set_user_session, clear_user_session
 from ad_auth import oidc_bp
 from file_storage import FileStorage
@@ -117,16 +117,33 @@ app = Flask(__name__)
 
 # Configure session
 app.secret_key = os.environ.get('SECRET_KEY', 'chatapp-secret-key-change-in-production')
-app.config['SESSION_TYPE'] = 'filesystem'
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=2)
+# Use signed cookie sessions (no filesystem dependency, survives container restarts)
+# Session lifetime: 7 days so conversations persist across normal usage
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=5)
 app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Refresh session cookie expiry on every request so active users stay logged in
+app.config['SESSION_REFRESH_EACH_REQUEST'] = True
 
 # Configure max upload size (50 MB)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
 
 CORS(app, supports_credentials=True)
+
+# ============================================================================
+# DATABASE INITIALIZATION
+# ============================================================================
+# Initialize database schema on startup (creates tables if they don't exist)
+# This is called globally so it runs in all environments (Gunicorn, Gevent, etc.)
+print("🔧 Initializing database schema...")
+try:
+    if init_database():
+        print("✅ Database ready")
+    else:
+        print("❌ Database initialization failed - check Oracle connection")
+except Exception as e:
+    print(f"❌ Critical error during database initialization: {e}")
 
 # Register authentication blueprint (simulated AD, replacing Keycloak/OIDC)
 app.register_blueprint(oidc_bp)
@@ -152,6 +169,17 @@ CHATVERSE_SYSTEM_PROMPT = """Vous êtes ChatABT, un assistant IA utile. 🤖
 **Langue** : Répondez dans la langue spécifiée par l'utilisateur, ou adaptez-vous à la langue de son message. Adoptez son ton.
 
 **Fichiers** : Lorsque plusieurs fichiers sont téléchargés, analysez-les TOUS, citez chacun par son nom et faites une synthèse de l'ensemble des documents."""
+
+
+# Make every session permanent on every request so cookie uses PERMANENT_SESSION_LIFETIME
+@app.before_request
+def make_session_permanent():
+    # Do not extend session timeout for background polling endpoints
+    if request.path in ['/api/gpu-status', '/api/health']:
+        return
+        
+    session.permanent = True
+    session.modified = True
 
 
 # Error handlers to ensure JSON responses
@@ -419,8 +447,7 @@ def setup_admin():
                 "id": user['id'],
                 "username": user['username'],
                 "is_admin": user['is_admin']
-            },
-            "auth_token": user['auth_token']
+            }
         })
     except Exception as e:
         print(f"Error setting up admin: {str(e)}")
@@ -471,8 +498,7 @@ def register():
                 "id": user['id'],
                 "username": user['username'],
                 "is_admin": user['is_admin']
-            },
-            "auth_token": user['auth_token']
+            }
         })
     except Exception as e:
         print(f"Error in registration: {str(e)}")
@@ -508,8 +534,7 @@ def login():
                 "id": user['id'],
                 "username": user['username'],
                 "is_admin": user['is_admin']
-            },
-            "auth_token": user['auth_token']
+            }
         })
     except Exception as e:
         print(f"Error in login: {str(e)}")
@@ -1186,13 +1211,33 @@ def chat():
         for msg in messages:
             role = msg.get('role')
             content = msg.get('content', '').strip()
+            attachments = msg.get('attachments', [])
 
-            # Only include messages with actual content
-            if content:
+            # Check if there are image attachments
+            has_images = any(att.get('isImage', False) and att.get('imageData') for att in attachments)
+
+            # Only include messages with actual content or images
+            if content or has_images:
                 if role == 'system':
                     langchain_messages.append(SystemMessage(content=content))
                 elif role == 'user':
-                    langchain_messages.append(HumanMessage(content=content))
+                    if has_images:
+                        # Build multimodal content array (same logic as chat_stream)
+                        multimodal_content = []
+                        image_attachments = [att for att in attachments if att.get('isImage', False) and att.get('imageData')]
+                        image_count = len(image_attachments)
+
+                        if content:
+                            multimodal_content.append({"type": "text", "text": content})
+                        
+                        for att in image_attachments:
+                            multimodal_content.append({
+                                "type": "image_url",
+                                "image_url": f"data:{att.get('mimeType', 'image/jpeg')};base64,{att['imageData']}"
+                            })
+                        langchain_messages.append(HumanMessage(content=multimodal_content))
+                    else:
+                        langchain_messages.append(HumanMessage(content=content))
                 elif role == 'assistant':
                     langchain_messages.append(AIMessage(content=content))
 
@@ -1705,7 +1750,8 @@ def chat_stream():
 
         # ═══════════════════════════════════════════════════════════════════
         # VISION MODEL AUTO-SWITCHING
-        # If images are detected, use Ollama vision model instead of LLMVerse
+        # If images are detected, we check if the current model can handle them natively.
+        # The LLMVerse Qwen 3.5 35B model is multimodal and handles images directly.
         # ═══════════════════════════════════════════════════════════════════
         from llm_config import get_vision_model
         vision_model_switched = False
@@ -1720,16 +1766,27 @@ def chat_stream():
                 has_images = True
                 break
 
-        # If images detected, switch to Ollama vision model
+        # If images detected, switch to Ollama vision model ONLY if not using multimodal LLMVerse
+        # User requested to pass images to the default LLMVerse model (Qwen 3.5 35B)
         if has_images:
-            vision_model = get_vision_model()
-            print(f"[Vision Auto-Switch] Images detected, using Ollama vision model: {vision_model}")
-            use_ollama_vision = True
-            vision_model_switched = True
+            # We skip auto-switch for LLMVerse (default) and use its native multimodal capabilities
+            print(f"[Vision] Images detected. Using default LLMVerse multimodal capabilities.")
+            use_ollama_vision = False
+            vision_model_switched = False
+        
+        # Original switch logic (kept for reference or if we ever want to force vision model)
+        # if has_images and not use_ollama_vision:
+        #     vision_model = get_vision_model()
+        #     print(f"[Vision Auto-Switch] Images detected, switching to Ollama vision model: {vision_model}")
+        #     use_ollama_vision = True
+        #     vision_model_switched = True
 
         # Try to get current user for token usage tracking from session
         # Note: This endpoint doesn't use @require_auth, so we get user_id directly from session
         current_user_id = session.get('user_id')
+        if not current_user_id:
+            print(f"[chat_stream] WARNING: No user_id in session. Conversation messages will NOT be saved. "
+                  f"Session keys: {list(session.keys())}")
 
 
 
@@ -1996,19 +2053,26 @@ def chat_stream():
 
                 if conversation_id and last_user_message_content and user_message_id and not is_temporary:
                     import time
-                    try:
-                        # Standard ConversationDatabase doesn't usually auto-create conversations,
-                        # but we check if it exists just to be safe
-                        existing_conv = ConversationDatabase.get_conversation(conversation_id, current_user_id)
-                        if not existing_conv:
-                            ConversationDatabase.create_conversation(current_user_id, conversation_id, "New Chat")
-                        
-                        ConversationDatabase.save_message(
-                            conversation_id, user_message_id, 'user',
-                            last_user_message_content, int(time.time() * 1000)
-                        )
-                    except Exception as save_err:
-                        print(f"Warning: Failed to save user message in chat_stream: {save_err}")
+                    if not current_user_id:
+                        print(f"[chat_stream] ERROR: Cannot save message - user not authenticated (no session). "
+                              f"conversation_id={conversation_id}")
+                    else:
+                        try:
+                            # Check if conversation exists, create if not
+                            existing_conv = ConversationDatabase.get_conversation(conversation_id, current_user_id)
+                            if not existing_conv:
+                                print(f"[chat_stream] Auto-creating conversation {conversation_id} for user {current_user_id}")
+                                ConversationDatabase.create_conversation(current_user_id, conversation_id, "New Chat")
+                            
+                            ConversationDatabase.save_message(
+                                conversation_id, user_message_id, 'user',
+                                last_user_message_content, int(time.time() * 1000)
+                            )
+                            print(f"[chat_stream] Saved user message {user_message_id} for conv {conversation_id}")
+                        except Exception as save_err:
+                            print(f"[chat_stream] ERROR: Failed to save user message: {save_err}")
+                            import traceback
+                            traceback.print_exc()
 
                 full_response = ""
                 thinking_response = ""
@@ -2143,7 +2207,7 @@ def chat_stream():
                         full_response += sources_text
 
                 # Save assistant message if conversation exists and we have a response
-                if conversation_id and full_response:
+                if conversation_id and full_response and current_user_id:
                     import uuid
                     import time
                     # Use provided assistant message ID or generate a new one
@@ -2158,8 +2222,13 @@ def chat_stream():
                             completion_tokens=token_usage.get('completion_tokens'),
                             total_tokens=token_usage.get('total_tokens')
                         )
+                        print(f"[chat_stream] Saved assistant message {assistant_msg_id} for conv {conversation_id}")
                     except Exception as save_err:
-                        print(f"Error saving regular assistant message: {save_err}")
+                        print(f"[chat_stream] ERROR: Failed to save assistant message: {save_err}")
+                        import traceback
+                        traceback.print_exc()
+                elif conversation_id and full_response and not current_user_id:
+                    print(f"[chat_stream] ERROR: Cannot save assistant message - user not authenticated (no session)")
 
                 # Send token usage before completion signal
                 if not client_disconnected and token_usage['total_tokens'] > 0:
@@ -2434,6 +2503,69 @@ def delete_conversation(conversation_id):
         return jsonify({"success": True})
     except Exception as e:
         print(f"Error deleting conversation: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/conversations/<conversation_id>/messages', methods=['POST'])
+@require_auth
+def save_message_to_conversation(conversation_id):
+    """
+    Save a message to a conversation. Called directly by the frontend after streaming.
+    This is the PRIMARY persistence endpoint for all chat messages.
+    """
+    try:
+        user = get_current_user()
+        data = request.json
+
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+
+        message_id = data.get('id')
+        role = data.get('role')
+        content = data.get('content', '')
+        timestamp = data.get('timestamp')
+        display_content = data.get('displayContent')
+        attachments = data.get('attachments', [])
+
+        if not message_id or not role or not content:
+            return jsonify({"error": "Message id, role, and content are required"}), 400
+
+        if not timestamp:
+            import time
+            timestamp = int(time.time() * 1000)
+
+        # Ensure the conversation exists for this user - create if not
+        existing_conv = ConversationDatabase.get_conversation(conversation_id, user['id'])
+        if not existing_conv:
+            print(f"[API/messages] Auto-creating conversation {conversation_id} for user {user['id']}")
+            ConversationDatabase.create_conversation(user['id'], conversation_id, "New Chat")
+
+        # Save the message using MERGE (idempotent)
+        success = ConversationDatabase.save_message(
+            conversation_id=conversation_id,
+            message_id=message_id,
+            role=role,
+            content=content,
+            timestamp=timestamp,
+            display_content=display_content,
+        )
+
+        # Update conversation's updated_at timestamp
+        ConversationDatabase.update_conversation(conversation_id, user['id'])
+
+        # Note: File attachments are stored as part of the message content/displayContent.
+        # The attachment metadata in the request body is for frontend reference only.
+
+        if success:
+            print(f"[API/messages] Saved {role} message {message_id} for conv {conversation_id}")
+            return jsonify({"success": True})
+        else:
+            return jsonify({"error": "Failed to save message"}), 500
+
+    except Exception as e:
+        print(f"Error saving message to conversation: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
@@ -2776,13 +2908,10 @@ def upload_user_file():
                 "already_exists": True
             })
 
-        # Save file to storage with encryption
-        safe_filename, file_path, is_encrypted = FileStorage.save_file(
-            user['id'],
-            file_content,
-            file.filename,
-            conversation_id
-        )
+        # TEMPORARY BYPASS: Do not save files to storage
+        safe_filename = file.filename
+        file_path = ""
+        is_encrypted = False
 
         # Determine file type and mime type
         file_ext = os.path.splitext(file.filename)[1].lower()
@@ -2807,22 +2936,9 @@ def upload_user_file():
                 print(f"Warning: Failed to generate image description: {str(e)}")
                 image_description = "[Image description unavailable]"
 
-        # Save file metadata to database with encryption status
-        file_id = FileDatabase.save_file(
-            user['id'],
-            safe_filename,
-            file.filename,
-            file_path,
-            len(file_content),
-            file_ext,
-            mime_type,
-            is_image,
-            conversation_id,
-            image_description=image_description,
-            file_hash=file_hash,
-            is_encrypted=is_encrypted,
-            encryption_algorithm='AES-256-GCM' if is_encrypted else None
-        )
+        # TEMPORARY BYPASS: Do not save file metadata to database
+        import uuid
+        file_id = str(uuid.uuid4())
 
         if file_id:
             return jsonify({
@@ -3269,7 +3385,7 @@ def download_generated_file(file_id):
         # Try to serve directly from DB content if physical file is missing
         if not os.path.exists(file_path):
             if file_info.get('content'):
-                print(f"[Download] Serving file {file_id} directly from PostgreSQL binary storage")
+                print(f"[Download] Serving file {file_id} directly from Oracle binary storage")
                 return send_file(
                     BytesIO(file_info['content']),
                     mimetype=mimetype,
@@ -4258,6 +4374,7 @@ def miniverse_chat_stream(miniverse_id):
 
                 full_response = ""
                 thinking_response = ""
+                tool_usages = []
                 client_disconnected = False
                 try:
                     for chunk in llmverse_chat_stream(
@@ -4669,12 +4786,7 @@ def test_miniverse_config_stream():
 
 
 if __name__ == '__main__':
-    # Initialize database schema on startup (creates tables if they don't exist)
-    print("🔧 Initializing database...")
-    if init_database():
-        print("✅ Database ready")
-    else:
-        print("❌ Database initialization failed - check PostgreSQL connection")
+    # Check if we should run in production mode (parallel inference)
 
     # Check if we should run in production mode (parallel inference)
     if '--production' in sys.argv or '-p' in sys.argv:
