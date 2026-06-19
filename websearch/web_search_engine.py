@@ -570,7 +570,7 @@ class WebScraper:
                 }],
                 "stream": False,
                 "options": {
-                    "num_ctx": 4096
+                    "num_ctx": 40000
                 },
                 "think": False
             }

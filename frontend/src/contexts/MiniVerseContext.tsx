@@ -23,8 +23,8 @@ interface MiniVerseContextType {
   updateMiniVerse: (id: string, data: Partial<MiniVerse>) => Promise<boolean>;
   deleteMiniVerse: (id: string) => Promise<boolean>;
   toggleShare: (id: string, mode: string, userIds?: number[]) => Promise<boolean>;
-  getUsersForSharing: () => Promise<{ id: number; username: string }[]>;
-  getSharedUsers: (miniVerseId: string) => Promise<{ id: number; username: string }[]>;
+  getUsersForSharing: () => Promise<{ id: number; username: string; email?: string }[]>;
+  getSharedUsers: (miniVerseId: string) => Promise<{ id: number; username: string; email?: string }[]>;
   toggleFavorite: (id: string) => Promise<boolean>;  // Toggle favorite status for shared Mini Verses
   uploadDocument: (miniVerseId: string, file: File, model?: string) => Promise<MiniVerseDocument | null>;
   deleteDocument: (miniVerseId: string, docId: string) => Promise<boolean>;
@@ -188,7 +188,7 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return false;
   }, [getFetchOptions, loadMiniVerses]);
 
-  const getUsersForSharing = useCallback(async (): Promise<{ id: number; username: string }[]> => {
+  const getUsersForSharing = useCallback(async (): Promise<{ id: number; username: string; email?: string }[]> => {
     try {
       const response = await fetch('/api/users/sharing-list', getFetchOptions());
       if (response.ok) {
@@ -201,7 +201,7 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return [];
   }, [getFetchOptions]);
 
-  const getSharedUsers = useCallback(async (miniVerseId: string): Promise<{ id: number; username: string }[]> => {
+  const getSharedUsers = useCallback(async (miniVerseId: string): Promise<{ id: number; username: string; email?: string }[]> => {
     try {
       const response = await fetch(`/api/miniverses/${miniVerseId}/shared-users`, getFetchOptions());
       if (response.ok) {

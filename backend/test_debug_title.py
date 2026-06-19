@@ -2,13 +2,13 @@ import sys
 import os
 import re
 
-# Set environment variables BEFORE importing ollama_service
+# Set environment variables BEFORE importing llmverse_service
 os.environ["OLLAMA_API_HOST"] = "localhost"
 os.environ["OLLAMA_API_PORT"] = "11434"
 
 sys.path.append(os.getcwd())
 
-from ollama_service import ollama_chat
+from llmverse_service import llmverse_chat
 
 def test_debug(user_msg):
     model = "qwen3:0.6b"
@@ -29,7 +29,7 @@ def test_debug(user_msg):
     
     print(f"\n--- Testing: '{user_msg}' ---")
     try:
-        response = ollama_chat(messages, model=model, temperature=0.3, max_tokens=20)
+        response = llmverse_chat(messages, model=model, temperature=0.3, max_tokens=20)
         if response and response.get('success'):
             raw_content = response.get('content', '')
             print(f"Raw: '{raw_content}'")

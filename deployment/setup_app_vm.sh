@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Configuration
-PROJECT_DIR="/root/chatapp"
+PROJECT_DIR="/home/uid1833/chatapp"
 VM_IP="10.5.13.5"
 DB_IP="10.5.13.6"
 

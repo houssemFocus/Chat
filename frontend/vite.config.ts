@@ -49,7 +49,7 @@ export default defineConfig({
     strictPort: false,
     proxy: {
       '/api': {
-        target: 'http://localhost:7000',
+        target: 'http://localhost:11002',
         changeOrigin: true,
         secure: false,
         ws: true,

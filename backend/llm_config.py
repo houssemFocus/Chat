@@ -12,10 +12,10 @@ from llama_index.core.embeddings import BaseEmbedding
 
 # ==================== LLMVERSE CONFIGURATION ====================
 # Used for core inference via OpenAI-compatible API
-OLLAMA_DEFAULT_MODEL = os.getenv("LLMVERSE_MODEL", "qwen3.6-35b")
-OLLAMA_BASE_URL = os.getenv("LLMVERSE_BASE_URL", "http://10.5.13.4:10103")
-OLLAMA_API_KEY = os.getenv("LLMVERSE_API_KEY", "sk-3de8dcebd86d47ab97a1bb81a12a7005")
-OLLAMA_VERIFY_SSL = os.getenv("LLMVERSE_VERIFY_SSL", "false").lower() == "true"
+LLMVERSE_DEFAULT_MODEL = os.getenv("LLMVERSE_MODEL", "qwen3.6-35b")
+LLMVERSE_BASE_URL = os.getenv("LLMVERSE_BASE_URL", "http://10.5.13.4:10103")
+LLMVERSE_API_KEY = os.getenv("LLMVERSE_API_KEY", "sk-18c9a909b5aa47728cabebde8670f13a")
+LLMVERSE_VERIFY_SSL = os.getenv("LLMVERSE_VERIFY_SSL", "false").lower() == "true"
 
 # ============================================================================
 # VISION MODEL CONFIGURATION
@@ -26,16 +26,16 @@ OLLAMA_VERIFY_SSL = os.getenv("LLMVERSE_VERIFY_SSL", "false").lower() == "true"
 # Fallback defaults for vision settings (if database not available)
 _VISION_DEFAULTS = {
     'vision_base_url': os.getenv("LLMVERSE_BASE_URL", "http://10.5.13.4:10103"),
-    'vision_api_key': os.getenv("LLMVERSE_API_KEY", "sk-3de8dcebd86d47ab97a1bb81a12a7005"),
+    'vision_api_key': os.getenv("LLMVERSE_API_KEY", "sk-18c9a909b5aa47728cabebde8670f13a"),
     'vision_model': os.getenv("LLMVERSE_VISION_MODEL", "qwen3.6-35b"),
     'pdf_image_model': os.getenv("LLMVERSE_PDF_IMAGE_MODEL", "qwen3.6-35b")
 }
 
 # SSL verification for vision Ollama (disabled by default for self-signed certs)
-OLLAMA_VISION_VERIFY_SSL = os.getenv("OLLAMA_VISION_VERIFY_SSL", "false").lower() == "true"
+LLMVERSE_VISION_VERIFY_SSL = os.getenv("LLMVERSE_VISION_VERIFY_SSL", "false").lower() == "true"
 
 # Enable/Disable thinking/reasoning for vision models (default: false for speed)
-OLLAMA_VISION_ENABLE_THINKING = os.getenv("OLLAMA_VISION_ENABLE_THINKING", "true").lower() == "true"
+LLMVERSE_VISION_ENABLE_THINKING = os.getenv("LLMVERSE_VISION_ENABLE_THINKING", "true").lower() == "true"
 
 # Cache for vision settings (cleared when admin updates settings)
 _vision_settings_cache: Optional[Dict[str, Any]] = None
@@ -50,7 +50,7 @@ _llm_settings_cache: Optional[Dict[str, Any]] = None
 _EMBEDDING_DEFAULTS = {
     'embedding_base_url': os.getenv("LLMVERSE_BASE_URL", "http://10.5.13.4:10103"),
     'embedding_model': os.getenv("LLMVERSE_EMBEDDING_MODEL", "qwen3-embedding"),
-    'embedding_dimension': os.getenv("OLLAMA_EMBEDDING_DIMENSION", "4096")
+    'embedding_dimension': os.getenv("LLMVERSE_EMBEDDING_DIMENSION", "4096")
 }
 
 # Cache for embedding settings (cleared when admin updates settings)
@@ -124,48 +124,48 @@ def get_embedding_settings() -> Dict[str, Any]:
     return _get_embedding_settings_from_db()
 
 
-def get_ollama_base_url() -> str:
+def get_llmverse_base_url() -> str:
     """Get LLM base URL (now using LLMVerse).
     
     Priority: Environment variable > Default
     """
-    return OLLAMA_BASE_URL
+    return LLMVERSE_BASE_URL
 
 
-def get_ollama_api_key() -> str:
+def get_llmverse_api_key() -> str:
     """Get Ollama API key for authentication."""
-    env_key = os.getenv("LLMVERSE_API_KEY") or os.getenv("OLLAMA_API_KEY")
+    env_key = os.getenv("LLMVERSE_API_KEY") or os.getenv("LLMVERSE_API_KEY")
     if env_key:
         return env_key
-    return OLLAMA_API_KEY
+    return LLMVERSE_API_KEY
 
 
-def get_ollama_verify_ssl() -> bool:
+def get_llmverse_verify_ssl() -> bool:
     """Get whether to verify SSL for Ollama connections."""
-    return OLLAMA_VERIFY_SSL
+    return LLMVERSE_VERIFY_SSL
 
 
-def get_ollama_request_headers() -> dict:
+def get_llmverse_request_headers() -> dict:
     """Get request headers for Ollama API calls including authorization."""
     headers = {}
-    if OLLAMA_API_KEY:
-        headers["Authorization"] = f"Bearer {OLLAMA_API_KEY}"
+    if LLMVERSE_API_KEY:
+        headers["Authorization"] = f"Bearer {LLMVERSE_API_KEY}"
     return headers
 
 
-def get_ollama_client_kwargs() -> dict:
+def get_llmverse_client_kwargs() -> dict:
     """
     Get client kwargs for Ollama Python client (used by OllamaEmbedding).
     Configures SSL verification, authentication headers, and proxy bypass.
     """
     kwargs: Dict[str, Any] = {}
     # Configure SSL verification (False to disable for self-signed certs)
-    kwargs["verify"] = OLLAMA_VERIFY_SSL
+    kwargs["verify"] = LLMVERSE_VERIFY_SSL
     # Ensure we bypass environmental proxies for internal service-to-service calls
     kwargs["trust_env"] = False
     # Add authorization headers if API key is set
-    if OLLAMA_API_KEY:
-        kwargs["headers"] = {"Authorization": f"Bearer {OLLAMA_API_KEY}"}
+    if LLMVERSE_API_KEY:
+        kwargs["headers"] = {"Authorization": f"Bearer {LLMVERSE_API_KEY}"}
     return kwargs
 
 
@@ -284,18 +284,18 @@ def get_vision_settings() -> Dict[str, Any]:
     return _get_vision_settings_from_db()
 
 
-def get_ollama_vision_base_url() -> str:
+def get_llmverse_vision_base_url() -> str:
     """Get base URL for vision models (LLMVerse).
 
-    Priority: LLMVERSE_BASE_URL > OLLAMA_VISION_BASE_URL > Database > Default
+    Priority: LLMVERSE_BASE_URL > LLMVERSE_VISION_BASE_URL > Database > Default
     """
     # LLMVerse env var takes highest priority (primary backend)
     llmverse_url = os.getenv("LLMVERSE_BASE_URL")
     if llmverse_url:
         return llmverse_url
 
-    # Legacy OLLAMA_VISION_BASE_URL fallback
-    env_url = os.getenv("OLLAMA_VISION_BASE_URL")
+    # Legacy LLMVERSE_VISION_BASE_URL fallback
+    env_url = os.getenv("LLMVERSE_VISION_BASE_URL")
     if env_url:
         return env_url
 
@@ -303,13 +303,13 @@ def get_ollama_vision_base_url() -> str:
     return settings.get('vision_base_url', _VISION_DEFAULTS['vision_base_url'])
 
 
-def get_ollama_vision_api_key() -> str:
+def get_llmverse_vision_api_key() -> str:
     """Get Ollama API key for vision model authentication.
 
     Priority: Environment variable > Database > Default
     """
     # Environment variable takes priority
-    env_key = os.getenv("LLMVERSE_API_KEY") or os.getenv("OLLAMA_VISION_API_KEY")
+    env_key = os.getenv("LLMVERSE_API_KEY") or os.getenv("LLMVERSE_VISION_API_KEY")
     if env_key:
         return env_key
 
@@ -317,26 +317,26 @@ def get_ollama_vision_api_key() -> str:
     return settings.get('vision_api_key', _VISION_DEFAULTS['vision_api_key'])
 
 
-def get_ollama_vision_verify_ssl() -> bool:
+def get_llmverse_vision_verify_ssl() -> bool:
     """Get whether to verify SSL for vision Ollama connections."""
-    return OLLAMA_VISION_VERIFY_SSL
+    return LLMVERSE_VISION_VERIFY_SSL
 
 
-def get_ollama_vision_request_headers() -> dict:
+def get_llmverse_vision_request_headers() -> dict:
     """Get request headers for vision Ollama API calls including authorization."""
     headers = {}
-    api_key = get_ollama_vision_api_key()
+    api_key = get_llmverse_vision_api_key()
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     return headers
 
 
-def get_ollama_vision_enable_thinking() -> bool:
+def get_llmverse_vision_enable_thinking() -> bool:
     """Get whether to enable thinking/reasoning for vision models.
     
     Default is False to prioritize speed.
     """
-    return OLLAMA_VISION_ENABLE_THINKING
+    return LLMVERSE_VISION_ENABLE_THINKING
 
 
 def get_vision_model() -> str:
@@ -345,7 +345,7 @@ def get_vision_model() -> str:
     Priority: Environment variable > Default (database ignored for safety)
     """
     # Always use environment variable or default - ignore database to prevent wrong model
-    env_model = os.getenv("OLLAMA_VISION_MODEL")
+    env_model = os.getenv("LLMVERSE_VISION_MODEL")
     if env_model:
         print(f"[Vision Model] Using env var: {env_model}")
         return env_model
@@ -360,7 +360,7 @@ def get_pdf_image_model() -> str:
     
     Priority: Environment variable > Database > Default
     """
-    env_model = os.getenv("OLLAMA_PDF_IMAGE_MODEL")
+    env_model = os.getenv("LLMVERSE_PDF_IMAGE_MODEL")
     if env_model:
         return env_model
         
@@ -373,7 +373,7 @@ def get_embedding_model_name() -> str:
     
     Priority: Environment variable > Database > Default
     """
-    env_model = os.getenv("OLLAMA_EMBEDDING_MODEL")
+    env_model = os.getenv("LLMVERSE_EMBEDDING_MODEL")
     if env_model:
         return env_model
         
@@ -386,7 +386,7 @@ def get_embedding_dimension() -> int:
     
     Priority: Environment variable > Database > Default
     """
-    env_dim = os.getenv("OLLAMA_EMBEDDING_DIMENSION")
+    env_dim = os.getenv("LLMVERSE_EMBEDDING_DIMENSION")
     if env_dim:
         try:
             return int(env_dim)
@@ -402,7 +402,7 @@ def get_embedding_dimension() -> int:
 
 def get_default_model() -> str:
     """Get the default model."""
-    return OLLAMA_DEFAULT_MODEL
+    return LLMVERSE_DEFAULT_MODEL
 
 
 def get_miniverse_inference_model() -> str:
@@ -419,12 +419,12 @@ def get_config_summary() -> dict:
     return {
         "inference_backend": "llmverse",
         "inference_model": get_default_model(),
-        "inference_url": get_ollama_base_url(),
+        "inference_url": get_llmverse_base_url(),
         "embedding_model": get_embedding_model_name(),
         "embedding_dimension": get_embedding_dimension(),
-        "embedding_url": get_ollama_base_url(),
+        "embedding_url": get_llmverse_base_url(),
         "vision_model": get_vision_model(),
-        "vision_url": get_ollama_vision_base_url(),
+        "vision_url": get_llmverse_vision_base_url(),
         "pdf_image_model": get_pdf_image_model(),
         "miniverse_inference_model": MINIVERSE_INFERENCE_MODEL,
         "qdrant_host": QDRANT_HOST,

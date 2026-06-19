@@ -33,31 +33,27 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ thinking }) => {
         title="Click to view agent's thought process"
       >
         <div className="thinking-header-content">
-          <Brain size={16} className={`thinking-icon ${!isExpanded ? 'pulsing' : ''}`} />
+          <div className="thinking-brain-container">
+            <Brain size={16} className={`thinking-icon ${!isExpanded ? 'pulsing' : ''}`} />
+            {!isExpanded && <div className="brain-pulse"></div>}
+          </div>
           <span className="thinking-label">
-            Thought Process
+            {isExpanded ? 'Processus de réflexion' : 'Réflexion en cours...'}
           </span>
-          <span className="thinking-preview">
-            {!isExpanded && thinking.length > 0 && (
-              <span className="preview-text">
-                {thinking.length > 40 ? thinking.substring(0, 40) + '...' : thinking}
-              </span>
-            )}
-          </span>
+          {!isExpanded && thinking.length > 0 && (
+            <span className="thinking-preview">
+              {thinking.length > 60 ? thinking.substring(0, 60) + '...' : thinking}
+            </span>
+          )}
         </div>
         <div className="thinking-toggle-icon">
-          {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </div>
       </div>
       {isExpanded && (
         <div className="thinking-content" dir="auto">
           <div className="thinking-content-inner">
-            {thinking.split('\n').map((line, i) => (
-              <React.Fragment key={i}>
-                {line}
-                {i !== thinking.split('\n').length - 1 && <br />}
-              </React.Fragment>
-            ))}
+            {thinking}
           </div>
         </div>
       )}

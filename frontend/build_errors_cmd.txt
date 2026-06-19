@@ -1,1 +1,0 @@
-src/components/GPUStatus.tsx(4,39): error TS6133: 'GPUProcess' is declared but its value is never read.

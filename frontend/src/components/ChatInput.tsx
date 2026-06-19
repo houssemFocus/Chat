@@ -141,6 +141,24 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
     }
   }, [disabled]);
 
+  const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
+    if (disabled || fileUploadRef.current?.isUploading()) return;
+
+    const items = e.clipboardData.items;
+    const files: File[] = [];
+    
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file') {
+        const file = items[i].getAsFile();
+        if (file) files.push(file);
+      }
+    }
+
+    if (files.length > 0) {
+      await fileUploadRef.current?.processFiles(files);
+    }
+  }, [disabled]);
+
   return (
     <>
       <form
@@ -199,6 +217,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             placeholder={t.typeMessage}
             disabled={disabled}
             rows={1}

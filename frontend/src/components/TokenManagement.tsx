@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Copy, Check, Key, Users, Calendar, MessageSquare, Clock, Shield } from 'lucide-react';
+import { Plus, Trash2, Copy, Check, Key, Users, Calendar, MessageSquare, Clock, Shield, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import '../styles/TokenManagement.css';
@@ -150,8 +150,10 @@ export const TokenManagement: React.FC = () => {
 
             {error && (
                 <div className="token-error">
-                    {error}
-                    <button onClick={() => setError('')}>×</button>
+                    <span className="error-message">{error}</span>
+                    <button className="error-close-button" onClick={() => setError('')}>
+                        <X size={14} />
+                    </button>
                 </div>
             )}
 

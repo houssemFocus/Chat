@@ -18,7 +18,7 @@ class TestMiniVerseStreamingOptions(unittest.TestCase):
     @patch('app.db_get_miniverse')
     @patch('app.db_save_conversation')
     @patch('app.db_get_conversation_messages')
-    @patch('app.ollama_chat_stream')
+    @patch('app.llmverse_chat_stream')
     @patch('app.save_message')
     def test_streaming_with_reasoning_toggle(self, mock_save_message, mock_llm_stream, mock_get_messages, mock_save_conv, mock_get_mv):
         # Mock database calls
@@ -50,7 +50,7 @@ class TestMiniVerseStreamingOptions(unittest.TestCase):
         
         self.assertEqual(response.status_code, 200)
         
-        # Verify ollama_chat_stream was called with enable_thinking=True
+        # Verify llmverse_chat_stream was called with enable_thinking=True
         mock_llm_stream.assert_called_with(
             messages=[{"role": "user", "content": "Hi"}],
             temperature=0.3,
@@ -65,7 +65,7 @@ class TestMiniVerseStreamingOptions(unittest.TestCase):
                                  data=json.dumps(payload),
                                  content_type='application/json')
         
-        # Verify ollama_chat_stream was called with enable_thinking=False
+        # Verify llmverse_chat_stream was called with enable_thinking=False
         mock_llm_stream.assert_called_with(
             messages=[{"role": "user", "content": "Hi"}],
             temperature=0.3,

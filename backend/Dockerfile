@@ -28,7 +28,7 @@ RUN mkdir -p user_files generated_files miniverse_stores vector_store saved_resp
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
 ENV FLASK_APP=app.py
-ENV OLLAMA_BASE_URL=http://host.docker.internal:11434
+ENV LLMVERSE_BASE_URL=http://host.docker.internal:11434
 
 # Expose port (7000 for Flask)
 EXPOSE 7000

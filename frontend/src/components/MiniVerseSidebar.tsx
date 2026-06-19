@@ -6,6 +6,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { useTranslation } from '../i18n/useTranslation';
 import { MiniVerse, MiniVerseConversation } from '../types';
 import { MiniVerseShareModal } from './MiniVerseShareModal';
+import { formatNameFromEmail } from '../utils/formatters';
 
 interface MiniVerseSidebarProps {
   onOpenMiniVerseSettings: (miniVerse?: MiniVerse) => void;
@@ -321,7 +322,7 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                     <div className="miniverse-name-row">
                       <span className="miniverse-name">{mv.name}</span>
                       {mv.is_shared && (
-                        <span className="miniverse-shared-badge" title={isOwner ? t.miniVerseShared : `${t.sharedByUser} ${mv.owner_username || 'user'}`} aria-label={t.shareMiniVerse}>
+                        <span className="miniverse-shared-badge" title={isOwner ? t.miniVerseShared : `${t.sharedByUser} ${(mv.owner_email || mv.owner_username) ? formatNameFromEmail((mv.owner_email || mv.owner_username) as string) : 'user'}`} aria-label={t.shareMiniVerse}>
                           <Users size={10} />
                         </span>
                       )}
@@ -333,7 +334,7 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                     </div>
                     <span className="miniverse-stats">
                       {mv.document_count || 0} {t.docs}
-                      {!isOwner && mv.owner_username && <span className="owner-badge"> • {t.byOwner} {mv.owner_username}</span>}
+                      {!isOwner && (mv.owner_email || mv.owner_username) && <span className="owner-badge"> • {t.byOwner} {formatNameFromEmail((mv.owner_email || mv.owner_username) as string)}</span>}
                     </span>
                   </div>
                   <div className="miniverse-actions" role="group" aria-label={t.miniVerses}>

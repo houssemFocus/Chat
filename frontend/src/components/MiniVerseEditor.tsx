@@ -582,7 +582,7 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
                 >
                   <div className="section-header">
                     <h3><FileText size={18} /> {t.documentsSection}</h3>
-                    <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept=".pdf,.txt,.md,.doc,.docx" multiple />
+                    <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept="*" multiple />
                     <button type="button" className="upload-btn" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
                       {isUploading ? <Loader2 size={16} className="spinning" /> : <Upload size={16} />} {t.upload}
                     </button>
@@ -782,7 +782,7 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
                       onDrop={handleDrop}
                     >
                       <div className="drop-zone-header">
-                        <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept=".pdf,.txt,.md,.doc,.docx" multiple />
+                        <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept="*" multiple />
                         <button type="button" className="upload-btn" onClick={() => fileInputRef.current?.click()} disabled={isUploading || !activeMiniVerseId}>
                           {isUploading ? <Loader2 size={16} className="spinning" /> : <Upload size={16} />} {t.uploadButton}
                         </button>

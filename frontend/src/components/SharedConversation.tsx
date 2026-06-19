@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Message } from '../types';
 import { ChatMessage } from './ChatMessage';
+import { formatNameFromEmail } from '../utils/formatters';
 
 interface SharedConversationData {
   id: string;
@@ -83,7 +84,7 @@ export const SharedConversation: React.FC<SharedConversationProps> = ({ shareTok
             <h1 className="shared-title">{conversation.title}</h1>
           </div>
           <div className="shared-metadata">
-            <span className="shared-by">Shared by <strong>{conversation.sharedBy}</strong></span>
+            <span className="shared-by">Shared by <strong>{conversation.sharedBy ? formatNameFromEmail(conversation.sharedBy) : 'user'}</strong></span>
             {conversation.isMiniVerse && conversation.miniVerse && (
               <span className="shared-mv-badge" style={{ backgroundColor: `${conversation.miniVerse.color}15`, color: conversation.miniVerse.color }}>
                 Mini Verse: {conversation.miniVerse.name}

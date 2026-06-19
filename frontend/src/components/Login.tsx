@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowRight, User, Lock, Building2 } from 'lucide-react';
+import { ArrowRight, User, Lock, Building2, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import '../styles/Auth.css';
 
@@ -50,7 +50,7 @@ export const Login: React.FC = () => {
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           onError={(e) => console.error('Video failed to load:', e)}
         >
-          <source src="/v.mp4" type="video/mp4" />
+          <source src="/Login.mp4" type="video/mp4" />
         </video>
         <div className="video-overlay"></div>
       </div>
@@ -62,16 +62,23 @@ export const Login: React.FC = () => {
           <div className="auth-card">
             <div className="auth-header">
               <div className="logo-icon focus-logo">
-                <img src="/logoF.png" alt="ChatFocus" className="bank-logo-img" />
+                <img src="/logoF.png" alt="FocusMind" className="bank-logo-img" />
               </div>
-              <h1 className="auth-title">ChatFocus</h1>
+              <h1 className="auth-title">FocusMind</h1>
             </div>
 
             <form className="auth-form" onSubmit={handleLogin}>
               {error && (
                 <div className="auth-error">
                   <div className="error-icon">⚠️</div>
-                  <span>{error}</span>
+                  <span className="error-message">{error}</span>
+                  <button 
+                    type="button" 
+                    className="error-close-button"
+                    onClick={() => setError('')}
+                  >
+                    <X size={14} />
+                  </button>
                 </div>
               )}
 

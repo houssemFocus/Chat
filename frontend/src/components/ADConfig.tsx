@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useChat } from '../contexts/ChatContext';
 import { translations, Language } from '../i18n';
-import { Eye, EyeOff, Save, Trash2, Shield, RefreshCw, Server, Lock, Search, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, Save, Trash2, Shield, RefreshCw, Server, Lock, Search, AlertCircle, CheckCircle2, X } from 'lucide-react';
 import '../styles/ADConfig.css';
 
 interface ADConfigData {
@@ -199,7 +199,14 @@ const ADConfig: React.FC = () => {
             {message && (
                 <div className={`ad-config-message ${message.type}`}>
                     {message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-                    <div>{message.text}</div>
+                    <div className="message-content">{message.text}</div>
+                    <button 
+                        type="button" 
+                        className="message-close-button"
+                        onClick={() => setMessage(null)}
+                    >
+                        <X size={16} />
+                    </button>
                 </div>
             )}
 

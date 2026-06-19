@@ -288,7 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, miniVerseSecti
         <div className="sidebar-header">
           <div className="sidebar-logo-container">
             <MessageSquarePlus size={28} className="sidebar-logo-icon" />
-            <h1 className="sidebar-title">ChatFocus</h1>
+            <h1 className="sidebar-title">FocusMind</h1>
             {/* Close button for mobile inside sidebar */}
             {isMobile ? (
               <button

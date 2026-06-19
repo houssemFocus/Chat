@@ -20,13 +20,39 @@ class FileProcessor:
     # Maximum file size: 50MB
     MAX_FILE_SIZE = 50 * 1024 * 1024
     
-    # Supported file extensions
+    # Supported file extensions (Comprehensive list)
     SUPPORTED_EXTENSIONS = {
-        '.pdf', '.txt', '.docx', '.doc', '.xlsx', '.xls', 
-        '.pptx', '.ppt', '.csv', '.py', '.json', '.html', '.css',
-        '.md', '.yaml', '.yml', '.sh', '.xml', '.sql', '.js', '.ts',
-        '.jsx', '.tsx', '.c', '.cpp', '.h', '.java', '.go', '.rs',
-        '.rb', '.php', '.log', '.ini', '.conf', '.env'
+        # Documents
+        '.pdf', '.txt', '.rtf', '.odt', '.ods', '.odp', '.csv', '.tsv', 
+        '.docx', '.doc', '.xlsx', '.xls', '.pptx', '.ppt', '.pages', '.numbers', '.key',
+        # Web
+        '.html', '.htm', '.xhtml', '.css', '.scss', '.sass', '.less', 
+        '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.json', '.xml', 
+        '.vue', '.svelte', '.php', '.jsp', '.asp', '.aspx', '.wasm',
+        # Python
+        '.py', '.pyw', '.pyx', '.pxd', '.pxi', '.pyi', '.pyc', '.pyd', '.ipynb',
+        # Java/JVM
+        '.java', '.class', '.jar', '.kt', '.kts', '.scala', '.groovy', '.clj', '.cljs', '.cljc',
+        # C/C++
+        '.c', '.cpp', '.cc', '.cxx', '.h', '.hpp', '.hh', '.hxx', '.m', '.mm',
+        # C#/.NET
+        '.cs', '.fs', '.fsx', '.fsi', '.vb',
+        # Go, Rust, Swift
+        '.go', '.rs', '.rlib', '.swift',
+        # Scripting
+        '.rb', '.erb', '.rake', '.gemspec', '.pl', '.pm', '.t', '.lua', '.dart',
+        # Shell
+        '.sh', '.bash', '.zsh', '.fish', '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.awk', '.sed',
+        # Config & Data
+        '.yaml', '.yml', '.toml', '.ini', '.conf', '.cfg', '.env', '.properties', '.plist',
+        '.tf', '.tfvars', '.hcl', '.dockerfile', '.mk', '.makefile',
+        # Markdown & Documentation
+        '.md', '.mdx', '.rst', '.adoc', '.tex', '.latex', '.org', '.wiki',
+        # Other Languages
+        '.r', '.jl', '.ex', '.exs', '.erl', '.hrl', '.hs', '.lhs', '.v', '.sv', '.vhdl',
+        '.asm', '.s', '.pas', '.d', '.nim', '.zig', '.cr', '.elm', '.purs', '.sol', '.vy',
+        # Logs & Misc
+        '.log', '.out', '.err', '.bak', '.tmp', '.lock', '.gitignore', '.npmignore', '.dockerignore'
     }
     
     @staticmethod
@@ -38,6 +64,10 @@ class FileProcessor:
     def is_supported(filename: str) -> bool:
         """Check if file type is supported."""
         ext = f".{FileProcessor.get_file_extension(filename)}"
+        # Support extensionless files like Dockerfile or Makefile by checking filename
+        if not FileProcessor.get_file_extension(filename):
+            ext = f".{filename.lower()}"
+            
         return ext in FileProcessor.SUPPORTED_EXTENSIONS
     
     @staticmethod

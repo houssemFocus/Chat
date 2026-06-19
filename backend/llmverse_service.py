@@ -9,9 +9,9 @@ from typing import List, Dict, Any, Iterator, Optional
 from openai import OpenAI
 
 from llm_config import (
-    get_ollama_base_url, get_ollama_api_key, get_ollama_verify_ssl,
-    get_ollama_vision_base_url, get_ollama_vision_api_key, get_ollama_vision_verify_ssl,
-    get_ollama_vision_request_headers
+    get_llmverse_base_url, get_llmverse_api_key, get_llmverse_verify_ssl,
+    get_llmverse_vision_base_url, get_llmverse_vision_api_key, get_llmverse_vision_verify_ssl,
+    get_llmverse_vision_request_headers
 )
 
 # Cached OpenAI clients
@@ -19,13 +19,13 @@ _ollama_client: Optional[OpenAI] = None
 _ollama_vision_client: Optional[OpenAI] = None
 
 
-def get_ollama_client() -> OpenAI:
+def get_llmverse_client() -> OpenAI:
     """Get the OpenAI client for LLMVerse (inference/embeddings)."""
     global _ollama_client
     if _ollama_client is None:
-        base_url = get_ollama_base_url()
-        api_key = get_ollama_api_key()
-        verify_ssl = get_ollama_verify_ssl()
+        base_url = get_llmverse_base_url()
+        api_key = get_llmverse_api_key()
+        verify_ssl = get_llmverse_verify_ssl()
         http_client = httpx.Client(verify=verify_ssl, trust_env=False)
         _ollama_client = OpenAI(
             base_url=f"{base_url}/v1",
@@ -36,13 +36,13 @@ def get_ollama_client() -> OpenAI:
     return _ollama_client
 
 
-def get_ollama_vision_client() -> OpenAI:
+def get_llmverse_vision_client() -> OpenAI:
     """Get the OpenAI client for LLMVerse vision (always re-reads config)."""
     global _ollama_vision_client
     # Always recreate to pick up latest env/config
-    base_url = get_ollama_vision_base_url()
-    api_key = get_ollama_vision_api_key()
-    verify_ssl = get_ollama_vision_verify_ssl()
+    base_url = get_llmverse_vision_base_url()
+    api_key = get_llmverse_vision_api_key()
+    verify_ssl = get_llmverse_vision_verify_ssl()
     http_client = httpx.Client(verify=verify_ssl, trust_env=False)
     _ollama_vision_client = OpenAI(
         base_url=f"{base_url}/v1",
@@ -53,18 +53,19 @@ def get_ollama_vision_client() -> OpenAI:
     return _ollama_vision_client
 
 
-def clear_ollama_clients():
+def clear_llmverse_clients():
     """Clear cached clients (call when settings change)."""
     global _ollama_client, _ollama_vision_client
     _ollama_client = None
     _ollama_vision_client = None
 
 
-def ollama_chat_stream(
+def llmverse_chat_stream(
     messages: List[Dict[str, Any]],
     model: Optional[str] = None,
     temperature: Optional[float] = None,
     max_tokens: Optional[int] = None,
+    context_length: Optional[int] = None,
     use_vision: bool = False,
     system_prompt: Optional[str] = None,
     enable_thinking: Optional[bool] = None,
@@ -94,7 +95,7 @@ def ollama_chat_stream(
         from llm_config import get_llm_presence_penalty
         presence_penalty = get_llm_presence_penalty()
         
-    client = get_ollama_client() if not use_vision else get_ollama_vision_client()
+    client = get_llmverse_client() if not use_vision else get_llmverse_vision_client()
 
     # Prepare messages
     formatted_messages = []
@@ -108,9 +109,19 @@ def ollama_chat_stream(
         })
 
     try:
+        # Prepare extra body for custom Ollama parameters like num_ctx
+        extra_body = {}
+        if context_length:
+            extra_body["num_ctx"] = context_length
+            
+        # Handle unlimited generation
+        if max_tokens == -1:
+            extra_body["num_predict"] = -1
+            max_tokens = None # Don't pass max_tokens to OpenAI client if we want unlimited
+
         # Use OpenAI client for streaming
         # Note: model name might need adjustment if provider expects different format
-        # but we use what's configured in OLLAMA_DEFAULT_MODEL (now LLMVERSE_MODEL)
+        # but we use what's configured in LLMVERSE_DEFAULT_MODEL (now LLMVERSE_MODEL)
         stream = client.chat.completions.create(
             model=model,
             messages=formatted_messages,
@@ -118,10 +129,21 @@ def ollama_chat_stream(
             max_tokens=max_tokens,
             frequency_penalty=frequency_penalty,
             presence_penalty=presence_penalty,
-            stream=True
+            stream=True,
+            stream_options={"include_usage": True},
+            extra_body=extra_body
         )
 
         for chunk in stream:
+            if hasattr(chunk, 'usage') and chunk.usage:
+                yield {
+                    "type": "usage",
+                    "prompt_tokens": getattr(chunk.usage, 'prompt_tokens', 0),
+                    "completion_tokens": getattr(chunk.usage, 'completion_tokens', 0),
+                    "total_tokens": getattr(chunk.usage, 'total_tokens', 0),
+                    "done": False
+                }
+
             if not chunk.choices:
                 continue
             
@@ -140,15 +162,31 @@ def ollama_chat_stream(
         yield {"type": "done", "done": True, "finish_reason": "stop"}
 
     except Exception as e:
-        server = "Vision" if use_vision else "Main"
-        yield {"type": "error", "error": f"Error calling {server} LLM API: {str(e)}", "done": True}
+        error_msg = str(e).lower()
+        is_context_error = (
+            ("context" in error_msg and ("exceed" in error_msg or "length" in error_msg or "size" in error_msg)) or
+            "too many tokens" in error_msg or 
+            "maximum context length" in error_msg or
+            "reduce the length of the messages" in error_msg or
+            "prompt is too long" in error_msg or
+            "token limit" in error_msg or
+            "maximum input length" in error_msg or
+            "context_length_exceeded" in error_msg
+        )
+        
+        if is_context_error:
+            yield {"type": "error", "error": "Conversation context exceeded. Please open a new conversation to continue.", "done": True}
+        else:
+            server = "Vision" if use_vision else "Main"
+            yield {"type": "error", "error": f"Error calling {server} LLM API: {str(e)}", "done": True}
 
 
-def ollama_chat(
+def llmverse_chat(
     messages: List[Dict[str, Any]],
     model: Optional[str] = None,
     temperature: Optional[float] = None,
     max_tokens: int = 4096,
+    context_length: Optional[int] = None,
     use_vision: bool = False,
     system_prompt: Optional[str] = None,
     enable_thinking: Optional[bool] = None,
@@ -161,11 +199,12 @@ def ollama_chat(
     full_content = ""
     error = None
 
-    for chunk in ollama_chat_stream(
+    for chunk in llmverse_chat_stream(
         messages=messages, 
         model=model, 
         temperature=temperature, 
         max_tokens=max_tokens, 
+        context_length=context_length,
         use_vision=use_vision,
         system_prompt=system_prompt,
         enable_thinking=enable_thinking,
@@ -189,11 +228,12 @@ def ollama_chat(
     }
 
 
-def ollama_vision_chat_stream(
+def llmverse_vision_chat_stream(
     messages: List[Dict[str, Any]],
     model: str,
     temperature: Optional[float] = None,
     max_tokens: Optional[int] = None,
+    context_length: Optional[int] = None,
     enable_thinking: Optional[bool] = None,
     system_prompt: Optional[str] = None,
     frequency_penalty: Optional[float] = None,
@@ -231,7 +271,7 @@ def ollama_vision_chat_stream(
         except ImportError:
             presence_penalty = 0.0
             
-    client = get_ollama_vision_client()
+    client = get_llmverse_vision_client()
 
     # Prepare messages
     formatted_messages = []
@@ -242,6 +282,11 @@ def ollama_vision_chat_stream(
     formatted_messages.extend(messages)
 
     try:
+        # Prepare extra body for custom Ollama parameters like num_ctx
+        extra_body = {}
+        if context_length:
+            extra_body["num_ctx"] = context_length
+
         stream = client.chat.completions.create(
             model=model,
             messages=formatted_messages,
@@ -249,10 +294,21 @@ def ollama_vision_chat_stream(
             max_tokens=max_tokens,
             frequency_penalty=frequency_penalty,
             presence_penalty=presence_penalty,
-            stream=True
+            stream=True,
+            stream_options={"include_usage": True},
+            extra_body=extra_body
         )
 
         for chunk in stream:
+            if hasattr(chunk, 'usage') and chunk.usage:
+                yield {
+                    "type": "usage",
+                    "prompt_tokens": getattr(chunk.usage, 'prompt_tokens', 0),
+                    "completion_tokens": getattr(chunk.usage, 'completion_tokens', 0),
+                    "total_tokens": getattr(chunk.usage, 'total_tokens', 0),
+                    "done": False
+                }
+
             if not chunk.choices:
                 continue
             
@@ -271,25 +327,42 @@ def ollama_vision_chat_stream(
         yield {"type": "done", "done": True, "finish_reason": "stop"}
 
     except Exception as e:
-        yield {"type": "error", "error": f"Error calling Vision LLM API: {str(e)}", "done": True}
+        error_msg = str(e).lower()
+        is_context_error = (
+            ("context" in error_msg and ("exceed" in error_msg or "length" in error_msg or "size" in error_msg)) or
+            "too many tokens" in error_msg or 
+            "maximum context length" in error_msg or
+            "reduce the length of the messages" in error_msg or
+            "prompt is too long" in error_msg or
+            "token limit" in error_msg or
+            "maximum input length" in error_msg or
+            "context_length_exceeded" in error_msg
+        )
+        
+        if is_context_error:
+            yield {"type": "error", "error": "Conversation context exceeded. Please open a new conversation to continue.", "done": True}
+        else:
+            yield {"type": "error", "error": f"Error calling Vision LLM API: {str(e)}", "done": True}
 
 
-def ollama_vision_chat(
+def llmverse_vision_chat(
     messages: List[Dict[str, Any]],
     model: str,
     temperature: Optional[float] = None,
     max_tokens: int = 4096,
+    context_length: Optional[int] = None,
     system_prompt: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Non-streaming vision chat completion using native Ollama API."""
     full_content = ""
     error = None
 
-    for chunk in ollama_vision_chat_stream(
+    for chunk in llmverse_vision_chat_stream(
         messages=messages, 
         model=model, 
         temperature=temperature, 
         max_tokens=max_tokens,
+        context_length=context_length,
         system_prompt=system_prompt
     ):
         if chunk.get('type') == 'content':

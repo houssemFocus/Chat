@@ -3,25 +3,25 @@ import os
 import sys
 import json
 
-# Add current directory to path so we can import ollama_service
+# Add current directory to path so we can import llmverse_service
 sys.path.append(os.getcwd())
 
 # Force environment variables for local test
-os.environ['OLLAMA_BASE_URL'] = 'http://127.0.0.1:11434'
-os.environ['OLLAMA_VISION_BASE_URL'] = 'http://127.0.0.1:11434'
-os.environ['OLLAMA_DEFAULT_MODEL'] = 'qwen3.5:35b'
-os.environ['OLLAMA_VISION_MODEL'] = 'qwen3-vl:8b'
+os.environ['LLMVERSE_BASE_URL'] = 'http://127.0.0.1:11434'
+os.environ['LLMVERSE_VISION_BASE_URL'] = 'http://127.0.0.1:11434'
+os.environ['LLMVERSE_DEFAULT_MODEL'] = 'qwen3.5:35b'
+os.environ['LLMVERSE_VISION_MODEL'] = 'qwen3-vl:8b'
 
-from ollama_service import ollama_chat_stream, ollama_vision_chat_stream
+from llmverse_service import llmverse_chat_stream, llmverse_vision_chat_stream
 
 def test_chat_stream():
-    print("\n--- Testing ollama_chat_stream (Native Ollama API) ---")
+    print("\n--- Testing llmverse_chat_stream (Native Ollama API) ---")
     messages = [{"role": "user", "content": "Say hello in one word."}]
     system_prompt = "You are a helpful assistant."
     
     try:
         found_content = False
-        for chunk in ollama_chat_stream(
+        for chunk in llmverse_chat_stream(
             messages=messages,
             model="qwen3.5:35b",
             system_prompt=system_prompt,
@@ -45,14 +45,14 @@ def test_chat_stream():
         return False
 
 def test_vision_stream():
-    print("\n--- Testing ollama_vision_chat_stream (Native Ollama API) ---")
+    print("\n--- Testing llmverse_vision_chat_stream (Native Ollama API) ---")
     # Using a simple text message to test the signature and connectivity
     messages = [{"role": "user", "content": "What is in this image? (Test without actual image)"}]
     system_prompt = "You are a vision expert."
     
     try:
         found_content = False
-        for chunk in ollama_vision_chat_stream(
+        for chunk in llmverse_vision_chat_stream(
             messages=messages,
             model="qwen3-vl:8b",
             system_prompt=system_prompt,

@@ -16,7 +16,7 @@ export interface FileUploadRef {
 }
 
 export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled }, ref) => {
-  const { settings } = useChat();
+  const { settings, currentConversation } = useChat();
   const { t } = useTranslation();
   const [uploadedFiles, setUploadedFiles] = useState<FileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -25,19 +25,9 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const SUPPORTED_DOCUMENT_TYPES = [
-    '.pdf', '.txt', '.docx', '.doc', '.xlsx', '.xls',
-    '.pptx', '.ppt', '.csv', '.py', '.json', '.html', '.css',
-    '.md', '.yaml', '.yml', '.sh', '.xml', '.sql', '.js', '.ts',
-    '.jsx', '.tsx', '.c', '.cpp', '.h', '.java', '.go', '.rs',
-    '.rb', '.php', '.log', '.ini', '.conf', '.env'
-  ];
-
   const SUPPORTED_IMAGE_TYPES = [
     '.jpg', '.jpeg', '.png', '.gif', '.webp'
   ];
-
-  const SUPPORTED_TYPES = [...SUPPORTED_DOCUMENT_TYPES, ...SUPPORTED_IMAGE_TYPES];
 
   const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
@@ -94,12 +84,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
         continue;
       }
 
-      // Validate file type
-      const fileExt = '.' + file.name.split('.').pop()?.toLowerCase();
-      if (!SUPPORTED_TYPES.includes(fileExt)) {
-        setError(`${fileExt} ${t.fileTypeNotSupported}`);
-        continue;
-      }
+      // Removed file type validation to support all types
 
       try {
         const fileCategory = getFileCategory(file.name);
@@ -138,8 +123,15 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
             formData.append('model', settings.model);
           }
 
+          // Pass conversation_id so backend can scope RAG indexing to this conversation
+          // We always pass it, even for temporary chats, so Qdrant isolates the collection!
+          if (currentConversation?.id) {
+            formData.append('conversation_id', currentConversation.id);
+          }
+
           const response = await fetch('/api/upload', {
             method: 'POST',
+            credentials: 'include', // CRITICAL: send session cookie for RAG indexing
             body: formData,
           });
 
@@ -266,7 +258,7 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
         ref={fileInputRef}
         type="file"
         multiple
-        accept={SUPPORTED_TYPES.join(',')}
+        accept="*"
         onChange={handleFileSelect}
         style={{ display: 'none' }}
         disabled={disabled || uploading}
@@ -319,14 +311,25 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
 
       {uploadStatus && (
         <div className="file-upload-status">
-          <Loader2 size={14} className="spinning" />
-          <span>{uploadStatus}</span>
+          <div className="status-indicator">
+            <Loader2 size={16} className="spinning" />
+            <div className="status-pulse"></div>
+          </div>
+          <span className="status-text">{uploadStatus.replace(/\+/g, ' ')}</span>
         </div>
       )}
 
       {error && (
         <div className="file-upload-error">
-          {error}
+          <span className="error-message">{error}</span>
+          <button 
+            type="button" 
+            className="error-close-button" 
+            onClick={() => setError(null)}
+            title={t.close || 'Close'}
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
     </div>

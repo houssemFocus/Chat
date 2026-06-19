@@ -925,7 +925,7 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
           ref={fileInputRef}
           onChange={handleQuickDocumentUpload}
           style={{ display: 'none' }}
-          accept=".pdf,.txt,.md,.doc,.docx"
+          accept="*"
           multiple
         />
         {isDragging ? (
@@ -1141,7 +1141,7 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
           <div className="knowledge-section">
             <div className="section-header">
               <label><FileText size={16} /> {t.documentsSection} ({docsToShow.length + pendingDocsCount})</label>
-              <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept=".pdf,.txt,.md,.doc,.docx" />
+              <input type="file" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} accept="*" />
               <button type="button" className="upload-button" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
                 {isUploading ? <Loader2 size={14} className="spinning" /> : <Upload size={14} />} {t.upload}
               </button>

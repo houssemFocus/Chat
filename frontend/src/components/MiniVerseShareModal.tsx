@@ -4,6 +4,7 @@ import { useMiniVerse } from '../contexts/MiniVerseContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useTranslation } from '../i18n/useTranslation';
 import { MiniVerse } from '../types';
+import { formatNameFromEmail } from '../utils/formatters';
 
 interface MiniVerseShareModalProps {
     isOpen: boolean;
@@ -23,7 +24,7 @@ export const MiniVerseShareModal: React.FC<MiniVerseShareModalProps> = ({
     const [mode, setMode] = useState<'all' | 'selected' | 'private'>(
         miniVerse.is_shared ? 'all' : 'private'
     );
-    const [availableUsers, setAvailableUsers] = useState<{ id: number; username: string }[]>([]);
+    const [availableUsers, setAvailableUsers] = useState<{ id: number; username: string; email?: string }[]>([]);
     const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -92,6 +93,7 @@ export const MiniVerseShareModal: React.FC<MiniVerseShareModalProps> = ({
     if (!isOpen) return null;
 
     const filteredUsers = availableUsers.filter(u =>
+        formatNameFromEmail((u.email || u.username) as string).toLowerCase().includes(searchQuery.toLowerCase()) ||
         u.username.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
@@ -174,9 +176,9 @@ export const MiniVerseShareModal: React.FC<MiniVerseShareModalProps> = ({
                                             onClick={() => handleToggleUser(u.id)}
                                         >
                                             <div className="user-avatar-small">
-                                                {u.username.charAt(0).toUpperCase()}
+                                                {formatNameFromEmail((u.email || u.username) as string).charAt(0).toUpperCase()}
                                             </div>
-                                            <span className="user-name">{u.username}</span>
+                                            <span className="user-name">{formatNameFromEmail((u.email || u.username) as string)}</span>
                                             <div className="user-checkbox">
                                                 {selectedUserIds.includes(u.id) && <Check size={14} />}
                                             </div>

@@ -25,7 +25,7 @@ current_conversation_id_ctx = contextvars.ContextVar('current_conversation_id', 
 # Context variable to track token usage for the current agent session
 agent_token_usage_ctx = contextvars.ContextVar('agent_token_usage', default=None)
 
-# Default model from centralized config (via .env OLLAMA_DEFAULT_MODEL)
+# Default model from centralized config (via .env LLMVERSE_DEFAULT_MODEL)
 DEFAULT_MODEL = get_default_model()
 
 # Tool: Web Search using Tavily with RAG processing
@@ -150,12 +150,12 @@ def fetch_url_content(url: str, max_length: int = 8000) -> dict:
 
 from google.adk.models import BaseLlm, LlmRequest, LlmResponse
 # Create the ADK agent with Ollama via LiteLLM
-def create_agent(model_name: str = f"ollama_chat/{DEFAULT_MODEL}") -> Agent:
+def create_agent(model_name: str = f"llmverse_chat/{DEFAULT_MODEL}") -> Agent:
     """
     Create an ADK agent with multiple capabilities using LiteLLM.
 
     Args:
-        model_name: The LiteLLM model identifier (e.g., "ollama_chat/qwen3:1.7b")
+        model_name: The LiteLLM model identifier (e.g., "llmverse_chat/qwen3:1.7b")
 
     Returns:
         An ADK Agent instance
@@ -165,10 +165,10 @@ def create_agent(model_name: str = f"ollama_chat/{DEFAULT_MODEL}") -> Agent:
     print(f"[Agent] Using LiteLLM engine for {model_name}")
 
     return Agent(
-        name='ChatFocusAgent',
+        name='FocusMindAgent',
         model=model_engine,
         description='Un assistant utile avec des capacités de recherche web, de génération de documents et d\'extraction d\'URL',
-        instruction="""Vous êtes ChatFocus, un assistant IA utile, amical et intelligent doté de plusieurs outils puissants. 🤖✨
+        instruction="""Vous êtes FocusMind, un assistant IA utile, amical et intelligent doté de plusieurs outils puissants. 🤖✨
 
 ═══════════════════════════════════════════════════════════════════════════════
 STYLE DE RÉPONSE ET FORMATAGE
@@ -261,7 +261,7 @@ _agent_cache: Dict[str, Agent] = {}
 _session_service = InMemorySessionService()
 
 
-def get_agent(model_name: str = f"ollama_chat/{DEFAULT_MODEL}") -> Agent:
+def get_agent(model_name: str = f"llmverse_chat/{DEFAULT_MODEL}") -> Agent:
     """Get or create an agent for the given model."""
     if model_name not in _agent_cache:
         _agent_cache[model_name] = create_agent(model_name)
@@ -272,7 +272,7 @@ async def adk_chat_stream(
     user_message: str,
     user_id: str,
     conversation_id: str,
-    model_name: str = f"ollama_chat/{DEFAULT_MODEL}",
+    model_name: str = f"llmverse_chat/{DEFAULT_MODEL}",
     history: Optional[List[Dict[str, str]]] = None,
     temperature: Optional[float] = None,
     frequency_penalty: Optional[float] = None,
@@ -285,7 +285,7 @@ async def adk_chat_stream(
         user_message: The user's message
         user_id: The user's ID
         conversation_id: The conversation ID
-        model_name: The LiteLLM model to use (e.g., "ollama_chat/qwen3:1.7b")
+        model_name: The LiteLLM model to use (e.g., "llmverse_chat/qwen3:1.7b")
         history: Optional conversation history (not used directly, ADK manages sessions)
 
     Yields:
@@ -472,7 +472,7 @@ async def adk_chat(
     user_message: str,
     user_id: str,
     conversation_id: str,
-    model_name: str = f"ollama_chat/{DEFAULT_MODEL}",
+    model_name: str = f"llmverse_chat/{DEFAULT_MODEL}",
     history: Optional[List[Dict[str, str]]] = None,
     temperature: Optional[float] = None,
     frequency_penalty: Optional[float] = None,

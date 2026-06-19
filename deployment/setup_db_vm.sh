@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Configuration
-PROJECT_DIR="/root/chatapp-db"
+PROJECT_DIR="/home/uid1833/chatapp-db"
 VM_IP="10.5.13.6"
 
 echo "=== ChatApp Database VM Setup (IP: $VM_IP) ==="

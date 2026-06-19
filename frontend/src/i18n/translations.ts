@@ -114,7 +114,7 @@ export interface Translations {
   download: string;
   view: string;
 
-  // LLM Model Display (ChatFocus - fixed model)
+  // LLM Model Display (FocusMind - fixed model)
   llmModel: string;
   currentModel: string;
   serverUrl: string;
@@ -608,7 +608,7 @@ export const translations: Record<Language, Translations> = {
     saveAsDoc: 'Save as DOC',
     you: 'You',
     assistant: 'Assistant',
-    welcomeToChat: 'Welcome to ChatFocus',
+    welcomeToChat: 'Welcome to FocusMind',
     startNewConversation: 'Start a new conversation to begin chatting',
     noMessagesYet: 'No messages yet',
     startTheConversation: 'Start the conversation!',
@@ -632,11 +632,11 @@ export const translations: Record<Language, Translations> = {
     download: 'Download',
     view: 'View',
 
-    // LLM Model Display (ChatFocus - fixed model)
+    // LLM Model Display (FocusMind - fixed model)
     llmModel: 'LLM Model',
     currentModel: 'Current Model',
     serverUrl: 'Server URL',
-    aurahint: 'Using ChatFocus Intelligence with fixed Qwen3-32B model. Model cannot be changed.',
+    aurahint: 'Using FocusMind Intelligence with fixed Qwen3-32B model. Model cannot be changed.',
 
     // Admin LLM Configuration
     llmConfiguration: 'LLM Configuration',
@@ -1124,7 +1124,7 @@ export const translations: Record<Language, Translations> = {
     saveAsDoc: 'Enregistrer en DOC',
     you: 'Vous',
     assistant: 'Assistant',
-    welcomeToChat: 'Bienvenue sur ChatFocus',
+    welcomeToChat: 'Bienvenue sur FocusMind',
     startNewConversation: 'Commencez une nouvelle conversation pour discuter',
     noMessagesYet: 'Aucun message pour l\'instant',
     startTheConversation: 'Commencez la conversation !',
@@ -1148,11 +1148,11 @@ export const translations: Record<Language, Translations> = {
     download: 'Télécharger',
     view: 'Voir',
 
-    // LLM Model Display (ChatFocus - fixed model)
+    // LLM Model Display (FocusMind - fixed model)
     llmModel: 'Modèle LLM',
     currentModel: 'Modèle Actuel',
     serverUrl: 'URL du Serveur',
-    aurahint: 'Utilisation de ChatFocus Intelligence avec modèle Qwen3-32B fixe. Le modèle ne peut pas être changé.',
+    aurahint: 'Utilisation de FocusMind Intelligence avec modèle Qwen3-32B fixe. Le modèle ne peut pas être changé.',
 
     // Admin LLM Configuration
     llmConfiguration: 'Configuration LLM',

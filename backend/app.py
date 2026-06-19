@@ -29,11 +29,11 @@ from web_search import WebSearchTool, WebSearchRAG
 from rag_service import get_rag_service, RAG_SIZE_THRESHOLD
 from miniverse_rag_service import get_miniverse_rag_service
 from document_generator import DocumentGenerator
-from ollama_service import ollama_chat_stream, ollama_chat
-from ollama_service import ollama_vision_chat_stream, ollama_chat
+from llmverse_service import llmverse_chat_stream, llmverse_chat
+from llmverse_service import llmverse_vision_chat_stream, llmverse_chat
 from llm_config import (
-    get_config_summary, get_default_model, get_ollama_base_url,
-    get_ollama_api_key, get_ollama_verify_ssl, get_ollama_request_headers,
+    get_config_summary, get_default_model, get_llmverse_base_url,
+    get_llmverse_api_key, get_llmverse_verify_ssl, get_llmverse_request_headers,
     get_miniverse_inference_model, get_vision_model,
 )
 import asyncio
@@ -50,7 +50,7 @@ def generate_and_save_title(conversation_id: str, user_id: int, first_message: s
     and update it in the database.
     """
     try:
-        # Use 32B model for high-quality creative summaries
+        # Use qwen model for high-quality creative summaries
         system_prompt = (
             "Vous êtes un éditeur professionnel. Résumez le message de l'utilisateur en un titre créatif, bref et en majuscules au début de chaque mot (3 à 5 mots). "
             "Ne répétez pas l'entrée exactement. Renvoyez UNIQUEMENT le titre."
@@ -60,11 +60,13 @@ def generate_and_save_title(conversation_id: str, user_id: int, first_message: s
             {"role": "user", "content": f"Message to summarize: \"{first_message[:500]}\""}
         ]
         
-        # Call Ollama for inference
-        response = ollama_chat(
+        # Call Ollama for inference using configured model
+        response = llmverse_chat(
             messages=messages,
+            model=DEFAULT_MODEL,
             temperature=0.4,
             max_tokens=25,
+            context_length=DEFAULT_CONTEXT_LENGTH,
             enable_thinking=False
         )
         
@@ -127,19 +129,19 @@ CORS(app, supports_credentials=True)
 app.register_blueprint(oidc_bp)
 
 # Default configuration - use local Ollama
-# In Docker, use OLLAMA_BASE_URL env var (set to host.docker.internal in docker-compose)
+# In Docker, use LLMVERSE_BASE_URL env var (set to host.docker.internal in docker-compose)
 # For local development, defaults to localhost
 DEFAULT_BASE_URL = os.environ.get("LLMVERSE_BASE_URL", "http://10.5.13.4:10103")
 # Use centralized config for default model (from environment variables via llm_config)
 DEFAULT_MODEL = get_default_model()
 # Context window size - aligned with Ollama per-slot context budget
 # This ensures the backend doesn't send prompts that exceed the slot limit
-DEFAULT_CONTEXT_LENGTH = int(os.environ.get("OLLAMA_CONTEXT_LENGTH", "40000"))
-# Max tokens to generate (response length) - generous for detailed reports
-DEFAULT_GENERATION_TOKENS = int(os.environ.get("OLLAMA_GENERATION_TOKENS", "6000"))
+DEFAULT_CONTEXT_LENGTH = int(os.environ.get("LLMVERSE_CONTEXT_LENGTH", "40000"))
+# Max tokens to generate (response length) - set to -1 for no limit (only limited by context)
+DEFAULT_GENERATION_TOKENS = int(os.environ.get("LLMVERSE_GENERATION_TOKENS", "-1"))
 
 # ChatVerse System Prompt - Condensed to reduce model inference load
-CHATVERSE_SYSTEM_PROMPT = """Vous êtes ChatFocus, un assistant IA utile. 🤖
+CHATVERSE_SYSTEM_PROMPT = """Vous êtes FocusMind, un assistant IA utile. 🤖
 
 **Style** : Utilisez les émojis naturellement, le markdown (**gras**, *italique*, `code`, titres, listes, blocs de code) et des séparateurs visuels (─, •) pour plus de clarté.
 
@@ -520,9 +522,9 @@ def list_users_for_sharing():
     """List all users for sharing selection (available to all users)."""
     try:
         users = UserDatabase.get_all_users()
-        # Return only what's necessary: id and username
+        # Return only what's necessary: id, username, and email
         sharing_users = [
-            {"id": u["id"], "username": u["username"]}
+            {"id": u["id"], "username": u["username"], "email": u.get("email")}
             for u in users
         ]
         return jsonify({
@@ -588,12 +590,12 @@ def get_vision_settings():
     try:
         from llm_config import (
             get_vision_model, get_pdf_image_model,
-            get_ollama_vision_base_url, get_ollama_vision_api_key
+            get_llmverse_vision_base_url, get_llmverse_vision_api_key
         )
         return jsonify({
             "success": True,
-            "vision_base_url": get_ollama_vision_base_url(),
-            "vision_api_key": get_ollama_vision_api_key(),
+            "vision_base_url": get_llmverse_vision_base_url(),
+            "vision_api_key": get_llmverse_vision_api_key(),
             "vision_model": get_vision_model(),
             "pdf_image_model": get_pdf_image_model()
         })
@@ -934,16 +936,29 @@ def upload_file():
                             rag_indexed = True
                             doc_id = rag_result.get('doc_id')
 
+                            # Ensure conversation exists before saving to RAG database
+                            if conversation_id:
+                                try:
+                                    from database_pg import ConversationDatabase
+                                    # Create conversation if it doesn't exist (ignores if it does)
+                                    ConversationDatabase.create_conversation(current_user_id, conversation_id, "New Chat")
+                                except Exception as e:
+                                    print(f"Ensuring conversation exists: {e}")
+
                             # Save to database
-                            RAGDatabase.save_rag_document(
-                                doc_id=doc_id,
-                                user_id=current_user_id,
-                                filename=file.filename,
-                                content_length=len(text),
-                                chunk_count=rag_result.get('chunks', 0),
-                                conversation_id=conversation_id,
-                            )
-                            print(f"✓ Auto-indexed with {rag_result.get('chunks', 0)} chunks, doc_id: {doc_id}")
+                            try:
+                                RAGDatabase.save_rag_document(
+                                    doc_id=doc_id,
+                                    user_id=current_user_id,
+                                    filename=file.filename,
+                                    content_length=len(text),
+                                    chunk_count=rag_result.get('chunks', 0),
+                                    conversation_id=conversation_id,
+                                )
+                                print(f"✓ Auto-indexed with {rag_result.get('chunks', 0)} chunks, doc_id: {doc_id}")
+                            except Exception as e:
+                                print(f"Error saving RAG document to DB (continuing anyway): {e}")
+
                         else:
                             print(f"✗ RAG indexing failed: {rag_result.get('error', 'Unknown error')}")
                     else:
@@ -1004,26 +1019,34 @@ def get_models():
     """Fetch available models from Ollama server with API key authentication."""
     try:
         # Use httpx for proper API key authentication and SSL handling
-        ollama_url = get_ollama_base_url()
-        headers = get_ollama_request_headers()
-        verify_ssl = get_ollama_verify_ssl()
+        llmverse_url = get_llmverse_base_url()
+        headers = get_llmverse_request_headers()
+        verify_ssl = get_llmverse_verify_ssl()
 
-        # Make request to Ollama API
+        # Make request to OpenAI-compatible API (vLLM)
         with httpx.Client(verify=verify_ssl, timeout=30.0, trust_env=False) as client:
-            response = client.get(f"{ollama_url}/api/tags", headers=headers)
+            response = client.get(f"{llmverse_url}/v1/models", headers=headers)
             response.raise_for_status()
             models_data = response.json()
 
         # Format the response to match expected structure
-        models_raw = models_data.get('models', [])
+        models_raw = models_data.get('data', [])
         models = []
 
         for model in models_raw:
             # Recursively serialize the model object
             model_dict = serialize_object(model)
+            
+            # OpenAI format usually has 'id' for the model name
+            if 'id' in model_dict and 'name' not in model_dict:
+                model_dict['name'] = model_dict['id']
+            if 'id' in model_dict and 'model' not in model_dict:
+                model_dict['model'] = model_dict['id']
+                
             # Ensure the 'name' field is set from 'model' field for frontend compatibility
             if 'model' in model_dict and 'name' not in model_dict:
                 model_dict['name'] = model_dict['model']
+                
             models.append(model_dict)
 
         return jsonify({
@@ -1094,7 +1117,7 @@ def chat():
         system_content = next((msg.content for msg in langchain_messages if isinstance(msg, SystemMessage)), CHATVERSE_SYSTEM_PROMPT)
 
         # Call Ollama for inference
-        result = ollama_chat(
+        result = llmverse_chat(
             messages=ollama_messages,
             system_prompt=system_content,
             temperature=temperature,
@@ -1184,7 +1207,7 @@ def enhance_prompt():
             {"role": "user", "content": prompt}
         ]
 
-        result = ollama_chat(
+        result = llmverse_chat(
             messages=messages,
             system_prompt=system_instruction,
             temperature=0.2,
@@ -1358,9 +1381,9 @@ def chat_agentic_stream():
             })
 
         # Format model name for ADK's LiteLLM wrapper
-        # ADK uses 'ollama_chat/' prefix for Ollama chat models
-        if not model.startswith('ollama_chat/') and not model.startswith('openai/'):
-            model = f"ollama_chat/{model}"
+        # ADK uses 'llmverse_chat/' prefix for Ollama chat models
+        if not model.startswith('llmverse_chat/') and not model.startswith('openai/'):
+            model = f"llmverse_chat/{model}"
 
         def generate():
             from adk_agent import adk_chat_stream
@@ -1539,6 +1562,47 @@ def chat_agentic_stream():
         return jsonify({"error": str(e)}), 500
 
 
+def rewrite_query_with_history(messages, current_query):
+    """Rewrites the latest query based on conversation history to provide better context for search/RAG."""
+    user_msgs = [m for m in messages if m.get('role') == 'user']
+    if len(user_msgs) <= 1:
+        return current_query
+        
+    history_lines = []
+    for m in messages[:-1]:  # exclude the last message
+        role = "User" if m.get('role') == 'user' else "Assistant"
+        content = m.get('displayContent') or m.get('content', '')
+        if content:
+            history_lines.append(f"{role}: {content}")
+            
+    history_text = "\n".join(history_lines)
+    
+    system_instruction = (
+        "You are an expert search query generator. "
+        "Given the conversation history and the user's latest query, "
+        "rewrite the latest query into a standalone, concise search query that includes "
+        "all necessary context from the history. "
+        "Do NOT answer the question. ONLY output the rewritten search query. "
+        "If the latest query is already standalone, just output it as is."
+    )
+    
+    prompt = f"Conversation History:\n{history_text}\n\nLatest User Query: {current_query}\n\nRewritten Search Query:"
+    
+    try:
+        from llmverse_service import llmverse_chat
+        result = llmverse_chat(
+            messages=[{"role": "user", "content": prompt}],
+            system_prompt=system_instruction,
+            temperature=0.1,
+            enable_thinking=False
+        )
+        if result.get('success') and result.get('content'):
+            return result.get('content').strip()
+    except Exception as e:
+        print(f"Error rewriting search query: {e}")
+        
+    return current_query
+
 @app.route('/api/chat/stream', methods=['POST'])
 def chat_stream():
     """Handle streaming chat completion requests using LLMVerse API (qwen3.6-35b)."""
@@ -1608,18 +1672,25 @@ def chat_stream():
 
         def generate():
             try:
+                # Rewrite query if needed for RAG/WebSearch
+                search_query = last_user_message_content
+                if (rag_enabled or web_search_enabled) and last_user_message_content:
+                    search_query = rewrite_query_with_history(messages, last_user_message_content)
+                    if search_query != last_user_message_content:
+                        print(f"[Query Rewriter] Rewrote '{last_user_message_content}' -> '{search_query}'")
+
                 # RAG context retrieval
                 rag_context = ""
-                if rag_enabled and last_user_message_content:
+                if rag_enabled and search_query:
                     try:
                         print(f"=== RAG ENABLED ===")
-                        print(f"Query: {last_user_message_content[:100]}...")
+                        print(f"Query: {search_query[:100]}...")
                         print(f"User ID: {current_user_id}, Conv ID: {conversation_id}")
                         print(f"Doc IDs to search: {rag_doc_ids}")
 
                         rag_service = get_rag_service()
                         rag_context = rag_service.build_rag_context(
-                            query=last_user_message_content,
+                            query=search_query,
                             user_id=current_user_id,
                             conversation_id=conversation_id,
                             doc_ids=rag_doc_ids if rag_doc_ids else None,
@@ -1645,15 +1716,15 @@ def chat_stream():
                 search_context = ""
                 search_results = None
                 rag_search_data = None
-                if web_search_enabled and last_user_message_content:
+                if web_search_enabled and search_query:
                     print(f"=== WEB SEARCH WITH RAG ENABLED ===")
-                    print(f"Search query: {last_user_message_content}")
+                    print(f"Search query: {search_query}")
 
                     # Perform web search with RAG processing
                     # This fetches full pages, chunks them, and returns only relevant chunks
                     try:
                         rag_search_data = WebSearchRAG.search_with_rag(
-                            query=last_user_message_content,
+                            query=search_query,
                             max_results=5,
                             top_k=5,
                             timelimit='m'
@@ -1895,13 +1966,14 @@ def chat_stream():
                 # ═══════════════════════════════════════════════════════════════════
                 if not use_ollama_vision:
                     print(f"[Ollama] Using Ollama API with model: {DEFAULT_MODEL}")
-                    print(f"[Ollama] Server URL: {get_ollama_base_url()}")
+                    print(f"[Ollama] Server URL: {get_llmverse_base_url()}")
 
                     # Stream from Ollama with thinking tokens support
-                    for chunk in ollama_chat_stream(
+                    for chunk in llmverse_chat_stream(
                         messages=openai_messages,
                         temperature=temperature,
                         max_tokens=DEFAULT_GENERATION_TOKENS,
+                        context_length=DEFAULT_CONTEXT_LENGTH,
                         system_prompt=ollama_system_prompt,
                         enable_thinking=enable_reasoning if enable_reasoning is not None else True,
                     ):
@@ -1929,7 +2001,7 @@ def chat_stream():
                                         client_disconnected = True
 
                         elif chunk.get('type') == 'error':
-                            error_msg = chunk.get('error', 'Unknown Ollama error')
+                            error_msg = chunk.get('error', 'Unknown LLM error')
                             if not client_disconnected:
                                 yield f"data: {json.dumps({'error': error_msg})}\n\n"
                             return
@@ -1962,11 +2034,12 @@ def chat_stream():
                 else:
                     print(f"[Vision] Using Ollama Vision with model: {vision_model}")
 
-                    for chunk in ollama_vision_chat_stream(
+                    for chunk in llmverse_vision_chat_stream(
                         messages=openai_messages,
                         model=vision_model,
                         temperature=temperature,
                         max_tokens=DEFAULT_GENERATION_TOKENS,
+                        context_length=DEFAULT_CONTEXT_LENGTH,
                         enable_thinking=True,  # Always enable thinking for vision
                         system_prompt=ollama_system_prompt,
                     ):
@@ -2194,7 +2267,7 @@ def update_conversation(conversation_id):
 @app.route('/api/conversations/generate-title', methods=['POST'])
 @require_auth
 def generate_conversation_title():
-    """Generate a concise conversation title using qwen3:0.6b via Ollama."""
+    """Generate a concise conversation title using the configured model via Ollama."""
     try:
         data = request.json
         message = data.get('message', '')
@@ -2217,8 +2290,9 @@ def generate_conversation_title():
         from llm_config import get_llm_temperature
         global_temp = get_llm_temperature()
 
-        result = ollama_chat(
+        result = llmverse_chat(
             messages=messages,
+            model=DEFAULT_MODEL,
             temperature=global_temp,
             max_tokens=25,
             enable_thinking=False
@@ -2884,8 +2958,8 @@ def summarize_document():
             base_url=DEFAULT_BASE_URL,
             temperature=0.3,
             client_kwargs={
-                "headers": get_ollama_request_headers(),
-                "verify": get_ollama_verify_ssl()
+                "headers": get_llmverse_request_headers(),
+                "verify": get_llmverse_verify_ssl()
             }
         )
 
@@ -3013,8 +3087,8 @@ def summarize_document_stream():
                     base_url=DEFAULT_BASE_URL,
                     temperature=0.3,
                     client_kwargs={
-                        "headers": get_ollama_request_headers(),
-                        "verify": get_ollama_verify_ssl()
+                        "headers": get_llmverse_request_headers(),
+                        "verify": get_llmverse_verify_ssl()
                     }
                 )
 
@@ -3972,7 +4046,7 @@ Respond ONLY with the enhanced prompt, nothing else. Do not include any explanat
             {"role": "user", "content": f"Enhance this prompt for the {domain} domain:\n\n{prompt}"}
         ]
 
-        result = ollama_chat(
+        result = llmverse_chat(
             messages=messages,
             system_prompt=enhancement_system,
             temperature=0.7,
@@ -4170,10 +4244,11 @@ def miniverse_chat_stream(miniverse_id):
                 thinking_response = ""
                 client_disconnected = False
                 try:
-                    for chunk in ollama_chat_stream(
+                    for chunk in llmverse_chat_stream(
                         messages=ollama_messages,
                         temperature=temperature,
                         max_tokens=DEFAULT_GENERATION_TOKENS,
+                        context_length=DEFAULT_CONTEXT_LENGTH,
                         system_prompt=system_content,
                         enable_thinking=enable_reasoning,
                     ):
@@ -4375,7 +4450,7 @@ def test_miniverse_config():
         ]
 
         try:
-            result = ollama_chat(
+            result = llmverse_chat(
                 messages=[{"role": "user", "content": test_query}],
                 system_prompt=system_content,
                 temperature=0.3,
@@ -4492,9 +4567,10 @@ def test_miniverse_config_stream():
                 yield f"data: {rag_info}\n\n"
 
                 # Stream from Ollama
-                for chunk in ollama_chat_stream(
+                for chunk in llmverse_chat_stream(
                     messages=[{'role': 'user', 'content': test_query}],
                     temperature=0.3,
+                    context_length=DEFAULT_CONTEXT_LENGTH,
                     system_prompt=system_content,
                     enable_thinking=True,
                 ):

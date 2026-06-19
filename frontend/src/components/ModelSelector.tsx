@@ -25,13 +25,13 @@ export const ModelSelector: React.FC = () => {
     <div className="model-selector">
       <div
         className="model-selector-trigger model-selector-fixed"
-        title={`Current model: ${settings.model || 'Qwen3-32B-Q4_K_M'} (ChatFocus Intelligence)`}
+        title={`Current model: ${settings.model || 'Qwen3-32B-Q4_K_M'} (FocusMind Intelligence)`}
       >
         <span className="model-selector-icon">
           <Zap size={14} />
         </span>
         <span className="model-selector-name">{displayName}</span>
-        <span className="model-selector-badge">ChatFocus</span>
+        <span className="model-selector-badge">FocusMind</span>
       </div>
     </div>
   );

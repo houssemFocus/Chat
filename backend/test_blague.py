@@ -6,7 +6,7 @@ os.environ["OLLAMA_API_HOST"] = "localhost"
 os.environ["OLLAMA_API_PORT"] = "11434"
 
 sys.path.append(os.getcwd())
-from ollama_service import ollama_chat
+from llmverse_service import llmverse_chat
 
 model = "qwen3:0.6b"
 system_prompt = (
@@ -27,7 +27,7 @@ for case in cases:
         {"role": "user", "content": f"Input: '{case}'\nTitle:"}
     ]
     print(f"\n--- Case: '{case}' ---")
-    response = ollama_chat(messages, model=model, temperature=0.1, max_tokens=20)
+    response = llmverse_chat(messages, model=model, temperature=0.1, max_tokens=20)
     if response and response.get('success'):
         print(f"Content: '{response.get('content')}'")
     else:

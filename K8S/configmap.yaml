@@ -6,19 +6,19 @@ metadata:
   namespace: chatapp
 data:
   # Inference Backend
-  INFERENCE_BACKEND: "ollama"
+  INFERENCE_BACKEND: "llmverse"
   
   # Ollama Configuration (Localhost)
-  OLLAMA_BASE_URL: "http://localhost:11434"
-  OLLAMA_API_KEY: ""
-  OLLAMA_VERIFY_SSL: "false"
+  LLMVERSE_BASE_URL: "http://localhost:11434"
+  LLMVERSE_API_KEY: ""
+  LLMVERSE_VERIFY_SSL: "false"
 
   # Vision Model Configuration (Localhost)
-  OLLAMA_VISION_BASE_URL: "http://localhost:11434"
-  OLLAMA_VISION_API_KEY: ""
-  OLLAMA_VISION_MODEL: "qwen3-vl:8b"
-  OLLAMA_PDF_IMAGE_MODEL: "qwen3-vl:4b"
-  OLLAMA_VISION_VERIFY_SSL: "false"
+  LLMVERSE_VISION_BASE_URL: "http://localhost:11434"
+  LLMVERSE_VISION_API_KEY: ""
+  LLMVERSE_VISION_MODEL: "qwen3-vl:8b"
+  LLMVERSE_PDF_IMAGE_MODEL: "qwen3-vl:4b"
+  LLMVERSE_VISION_VERIFY_SSL: "false"
 
   # vLLM Configuration (Disabled/Redirected to local Ollama)
   VLLM_BASE_URL: "http://localhost:11434/v1"
@@ -28,9 +28,9 @@ data:
   VLLM_VERIFY_SSL: "false"
 
   # Embedding Configuration (172.21.29.2)
-  EMBEDDING_BACKEND: "ollama"
-  OLLAMA_EMBEDDING_MODEL: "qwen3-embedding:8b"
-  OLLAMA_EMBEDDING_DIMENSION: "4096"
+  EMBEDDING_BACKEND: "llmverse"
+  LLMVERSE_EMBEDDING_MODEL: "qwen3-embedding:8b"
+  LLMVERSE_EMBEDDING_DIMENSION: "4096"
   VLLM_EMBEDDING_BASE_URL: "http://vllm-embedding:8000/v1"
   VLLM_EMBEDDING_MODEL: "qwen3-embedding:8b"
   VLLM_EMBEDDING_DIMENSION: "4096"

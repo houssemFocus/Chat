@@ -1,13 +1,13 @@
 import sys
 import os
 
-# Set environment variables BEFORE importing ollama_service
+# Set environment variables BEFORE importing llmverse_service
 os.environ["OLLAMA_API_HOST"] = "localhost"
 os.environ["OLLAMA_API_PORT"] = "11434"
 
 sys.path.append(os.getcwd())
 
-from ollama_service import ollama_chat, get_ollama_base_url
+from llmverse_service import llmverse_chat, get_llmverse_base_url
 
 def test_prompt(user_msg):
     model = "qwen3:0.6b"
@@ -23,7 +23,7 @@ def test_prompt(user_msg):
     
     print(f"\n--- Testing: '{user_msg}' ---")
     try:
-        response = ollama_chat(messages, model=model)
+        response = llmverse_chat(messages, model=model)
         if response and response.get('success'):
             print(f"Content: {response.get('content')}")
         else:
@@ -43,7 +43,7 @@ def test_forceful_prompt(user_msg):
     
     print(f"\n--- Forceful Testing: '{user_msg}' ---")
     try:
-        response = ollama_chat(messages, model=model)
+        response = llmverse_chat(messages, model=model)
         if response and response.get('success'):
             print(f"Forceful Content: {response.get('content')}")
         else:
@@ -63,7 +63,7 @@ def test_direct_summary_prompt(user_msg):
     
     print(f"\n--- Direct Testing: '{user_msg}' ---")
     try:
-        response = ollama_chat(messages, model=model, temperature=0.7)
+        response = llmverse_chat(messages, model=model, temperature=0.7)
         if response and response.get('success'):
             print(f"Direct Content: {response.get('content')}")
         else:
@@ -83,7 +83,7 @@ def test_few_shot_prompt(user_msg):
     
     print(f"\n--- Few-Shot Testing: '{user_msg}' ---")
     try:
-        response = ollama_chat(messages, model=model)
+        response = llmverse_chat(messages, model=model)
         if response and response.get('success'):
             print(f"Few-Shot Content: {response.get('content')}")
         else:

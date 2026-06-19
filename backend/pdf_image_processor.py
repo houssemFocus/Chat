@@ -12,11 +12,11 @@ import httpx
 # Import centralized configuration
 # Vision models use Ollama instance on localhost:11434 (HTTP, no auth)
 from llm_config import (
-    get_ollama_vision_base_url,
+    get_llmverse_vision_base_url,
     get_pdf_image_model,
-    get_ollama_vision_api_key,
-    get_ollama_vision_verify_ssl,
-    get_ollama_vision_request_headers,
+    get_llmverse_vision_api_key,
+    get_llmverse_vision_verify_ssl,
+    get_llmverse_vision_request_headers,
 )
 
 
@@ -108,8 +108,8 @@ class PDFImageProcessor:
             model = get_pdf_image_model()
 
         try:
-            from ollama_service import get_ollama_vision_client
-            client = get_ollama_vision_client()
+            from llmverse_service import get_llmverse_vision_client
+            client = get_llmverse_vision_client()
 
             prompt = "Describe this image in 2-3 sentences. Provide details about the main content, key objects, any visible text, data, charts, diagrams, or important information. Be specific and informative."
 

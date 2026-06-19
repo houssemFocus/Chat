@@ -1498,7 +1498,7 @@ class SharedConversationDatabase:
 
                 # 1. Try regular shared conversations
                 cursor.execute('''
-                    SELECT sc.*, c.title, c.id as conversation_id, u.username
+                    SELECT sc.*, c.title, c.id as conversation_id, u.username, u.email
                     FROM shared_conversations sc
                     JOIN conversations c ON sc.conversation_id = c.id
                     JOIN users u ON sc.user_id = u.id
@@ -1530,7 +1530,7 @@ class SharedConversationDatabase:
                     return {
                         'id': share['conversation_id'],
                         'title': share['title'],
-                        'sharedBy': share['username'],
+                        'sharedBy': share.get('email') or share['username'],
                         'messages': messages,
                         'createdAt': str(share['created_at']) if share.get('created_at') else None,
                         'isMiniVerse': False
@@ -1538,7 +1538,7 @@ class SharedConversationDatabase:
 
                 # 2. Try Mini Verse shared conversations
                 cursor.execute('''
-                    SELECT msc.*, mc.title, mc.id as conversation_id, u.username, mc.mini_verse_id
+                    SELECT msc.*, mc.title, mc.id as conversation_id, u.username, u.email, mc.mini_verse_id
                     FROM mini_verse_shared_conversations msc
                     JOIN mini_verse_conversations mc ON msc.conversation_id = mc.id
                     JOIN users u ON msc.user_id = u.id
@@ -1573,7 +1573,7 @@ class SharedConversationDatabase:
                     return {
                         'id': share['conversation_id'],
                         'title': share['title'],
-                        'sharedBy': share['username'],
+                        'sharedBy': share.get('email') or share['username'],
                         'messages': messages,
                         'createdAt': str(share['created_at']) if share.get('created_at') else None,
                         'isMiniVerse': True,
@@ -1770,7 +1770,7 @@ class MiniVerseDatabase:
                     cursor.execute('''
                         SELECT DISTINCT mv.*,
                                CASE WHEN mv.user_id = %s THEN TRUE ELSE FALSE END as is_owner,
-                               u.username as owner_username
+                               u.username as owner_username, u.email as owner_email
                         FROM mini_verses mv
                         LEFT JOIN users u ON mv.user_id = u.id
                         LEFT JOIN mini_verse_user_shares mus ON mv.id = mus.mini_verse_id AND mus.user_id = %s
@@ -1780,7 +1780,7 @@ class MiniVerseDatabase:
                     ''', (user_id, user_id, user_id))
                 else:
                     cursor.execute('''
-                        SELECT mv.*, TRUE as is_owner, u.username as owner_username
+                        SELECT mv.*, TRUE as is_owner, u.username as owner_username, u.email as owner_email
                         FROM mini_verses mv
                         LEFT JOIN users u ON mv.user_id = u.id
                         WHERE mv.user_id = %s AND mv.is_active = TRUE
@@ -1931,7 +1931,7 @@ class MiniVerseDatabase:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    SELECT mv.*, u.username as owner_username
+                    SELECT mv.*, u.username as owner_username, u.email as owner_email
                     FROM mini_verses mv
                     JOIN users u ON mv.user_id = u.id
                     WHERE mv.is_shared = TRUE AND mv.is_active = TRUE
@@ -2398,10 +2398,10 @@ class SystemSettingsDatabase:
         llmverse_pdf_model = os.getenv("LLMVERSE_PDF_IMAGE_MODEL", "qwen3.6-35b")
 
         settings = {
-            'vision_base_url': os.getenv("OLLAMA_VISION_BASE_URL", llmverse_url),
-            'vision_api_key': os.getenv("OLLAMA_VISION_API_KEY", llmverse_key),
-            'vision_model': os.getenv("OLLAMA_VISION_MODEL", llmverse_vision_model),
-            'pdf_image_model': os.getenv("OLLAMA_PDF_IMAGE_MODEL", llmverse_pdf_model)
+            'vision_base_url': os.getenv("LLMVERSE_VISION_BASE_URL", llmverse_url),
+            'vision_api_key': os.getenv("LLMVERSE_VISION_API_KEY", llmverse_key),
+            'vision_model': os.getenv("LLMVERSE_VISION_MODEL", llmverse_vision_model),
+            'pdf_image_model': os.getenv("LLMVERSE_PDF_IMAGE_MODEL", llmverse_pdf_model)
         }
 
         # Merge with database settings (only if not already set by env var)
@@ -2414,7 +2414,7 @@ class SystemSettingsDatabase:
                 ''')
                 for row in cursor.fetchall():
                     key = row['setting_key']
-                    env_key = f"OLLAMA_{key.upper()}" if key != 'pdf_image_model' else "OLLAMA_PDF_IMAGE_MODEL"
+                    env_key = f"OLLAMA_{key.upper()}" if key != 'pdf_image_model' else "LLMVERSE_PDF_IMAGE_MODEL"
                     # Only override with DB value if no env var is set
                     if not os.getenv(env_key) and not os.getenv("LLMVERSE_BASE_URL"):
                         settings[key] = row['setting_value']
@@ -2563,9 +2563,9 @@ class SystemSettingsDatabase:
         llmverse_model = os.getenv("LLMVERSE_EMBEDDING_MODEL", "qwen3-embedding")
 
         defaults = {
-            'embedding_base_url': os.getenv("OLLAMA_BASE_URL", llmverse_url),
-            'embedding_model': os.getenv("OLLAMA_EMBEDDING_MODEL", llmverse_model),
-            'embedding_dimension': os.getenv("OLLAMA_EMBEDDING_DIMENSION", "4096")
+            'embedding_base_url': os.getenv("LLMVERSE_BASE_URL", llmverse_url),
+            'embedding_model': os.getenv("LLMVERSE_EMBEDDING_MODEL", llmverse_model),
+            'embedding_dimension': os.getenv("LLMVERSE_EMBEDDING_DIMENSION", "4096")
         }
 
         # Merge with database settings (only if no LLMVerse env var is set)
@@ -2579,9 +2579,9 @@ class SystemSettingsDatabase:
                 for row in cursor.fetchall():
                     key = row['setting_key']
                     env_map = {
-                        'embedding_base_url': 'OLLAMA_BASE_URL',
-                        'embedding_model': 'OLLAMA_EMBEDDING_MODEL',
-                        'embedding_dimension': 'OLLAMA_EMBEDDING_DIMENSION'
+                        'embedding_base_url': 'LLMVERSE_BASE_URL',
+                        'embedding_model': 'LLMVERSE_EMBEDDING_MODEL',
+                        'embedding_dimension': 'LLMVERSE_EMBEDDING_DIMENSION'
                     }
                     env_key = env_map.get(key)
                     # Only use DB value if neither LLMVerse nor OLLAMA env vars are set

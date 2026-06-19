@@ -77,13 +77,28 @@
   border-left: 4px solid var(--error-text);
 }
 
-.token-error button {
+.error-message {
+  flex: 1;
+}
+
+.error-close-button {
   background: none;
   border: none;
-  color: var(--error-text);
-  font-size: 20px;
+  color: inherit;
   cursor: pointer;
-  padding: 0 8px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  opacity: 0.6;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.error-close-button:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .token-filters {

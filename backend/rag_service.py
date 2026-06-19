@@ -40,12 +40,12 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 
 # Centralized LLM configuration
 from llm_config import (
-    get_ollama_base_url,
-    get_ollama_api_key,
+    get_llmverse_base_url,
+    get_llmverse_api_key,
     get_embedding_model_name,
     get_embedding_dimension,
-    get_ollama_request_headers,
-    get_ollama_client_kwargs,
+    get_llmverse_request_headers,
+    get_llmverse_client_kwargs,
     QDRANT_HOST,
     QDRANT_PORT,
     RAG_SIZE_THRESHOLD,
@@ -142,11 +142,11 @@ class RAGService:
                 # Using custom LLMVerseEmbedding to bypass OpenAI model name validation
                 self._embeddings = LLMVerseEmbedding(
                     model_name=get_embedding_model_name(),
-                    base_url=get_ollama_base_url(),
-                    api_key=get_ollama_api_key(),
+                    base_url=get_llmverse_base_url(),
+                    api_key=get_llmverse_api_key(),
                     verify_ssl=False,
                 )
-                logger.info(f"✓ Using LLMVerse embeddings: {get_embedding_model_name()} at {get_ollama_base_url()}")
+                logger.info(f"✓ Using LLMVerse embeddings: {get_embedding_model_name()} at {get_llmverse_base_url()}")
 
                 # Set global settings for LlamaIndex
                 Settings.embed_model = self._embeddings
@@ -636,7 +636,7 @@ class RAGService:
     ) -> List[Dict[str, Any]]:
         """
         Retrieve relevant document chunks for a query using Qdrant.
-        Searches both conversation-specific and default user collections for maximum recall.
+        Searches ONLY the conversation-specific collection for strict per-conversation isolation.
 
         Args:
             query: Search query
@@ -652,21 +652,15 @@ class RAGService:
             all_chunks = []
             collections_searched = []
 
-            # Build list of collections to search
+            # STRICT PER-CONVERSATION ISOLATION:
+            # Only search the collection for this specific conversation.
+            # Do NOT fall back to user-level default — that would leak documents
+            # from other conversations into the current one.
             collections_to_search = []
-
-            # Primary collection (conversation-specific if conversation_id provided)
             primary_collection = self._get_collection_name(user_id, conversation_id)
             collections_to_search.append(primary_collection)
 
-            # Also search user's default collection if we're searching a conversation-specific one
-            # This ensures we find documents that were indexed without conversation_id
-            if conversation_id and user_id:
-                default_collection = self._get_collection_name(user_id, None)
-                if default_collection != primary_collection:
-                    collections_to_search.append(default_collection)
-
-            logger.info(f"[RAG] Searching collections {collections_to_search} for: {query[:80]}...")
+            logger.info(f"[RAG] Searching collection '{primary_collection}' for: {query[:80]}...")
 
             # Search each collection
             for collection_name in collections_to_search:

@@ -25,12 +25,12 @@ from datetime import datetime
 
 import requests
 from llm_config import (
-    get_ollama_base_url,
-    get_ollama_api_key,
+    get_llmverse_base_url,
+    get_llmverse_api_key,
     get_embedding_model_name,
     get_embedding_dimension,
-    get_ollama_request_headers,
-    get_ollama_client_kwargs,
+    get_llmverse_request_headers,
+    get_llmverse_client_kwargs,
     QDRANT_HOST,
     QDRANT_PORT,
     MINIVERSE_CHUNK_SIZE,
@@ -134,11 +134,11 @@ class MiniVerseRAGService:
                 # Using custom LLMVerseEmbedding to bypass OpenAI model name validation
                 self._embeddings = LLMVerseEmbedding(
                     model_name=get_embedding_model_name(),
-                    base_url=get_ollama_base_url(),
-                    api_key=get_ollama_api_key(),
+                    base_url=get_llmverse_base_url(),
+                    api_key=get_llmverse_api_key(),
                     verify_ssl=False,
                 )
-                logger.info(f"✓ Using LLMVerse embeddings: {get_embedding_model_name()} at {get_ollama_base_url()}")
+                logger.info(f"✓ Using LLMVerse embeddings: {get_embedding_model_name()} at {get_llmverse_base_url()}")
 
                 # Set global settings
                 Settings.embed_model = self._embeddings

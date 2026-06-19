@@ -592,6 +592,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
     }
   };
 
+  const formatFilename = (name: string): string => {
+    return name.replace(/\+/g, ' ');
+  };
+
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
@@ -672,14 +676,14 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
                     />
                     <div className="message-image-caption">
                       <ImageIcon size={14} />
-                      <span className="attachment-name">{file.filename}</span>
+                      <span className="attachment-name">{formatFilename(file.filename)}</span>
                       <span className="attachment-size">({formatFileSize(file.size)})</span>
                     </div>
                   </div>
                 ) : (
                   <div className={`message-attachment ${file.useRag ? 'rag-enabled' : ''}`}>
                     <FileText size={14} />
-                    <span className="attachment-name">{file.filename}</span>
+                    <span className="attachment-name">{formatFilename(file.filename)}</span>
                     <span className="attachment-size">({formatFileSize(file.size)})</span>
                     {file.useRag && (
                       <span className="rag-badge" title="Using RAG (Retrieval Augmented Generation) for semantic search">
@@ -732,7 +736,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
           <div className="message-text" ref={messageContentRef} dir="auto">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw]}
+              rehypePlugins={message.role === 'assistant' ? [rehypeRaw] : []}
               children={contentWithBreaks}
               components={{
                 code({ className, children, ...props }: any) {
@@ -906,12 +910,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, model, conver
             <span className="token-label">{t.tokens}:</span>
             <span className="token-stat">
               <span className="token-value">{message.tokenUsage.prompt_tokens.toLocaleString()}</span>
-              <span className="token-type">{t.inputTokens}</span>
+              <span className="token-type">IN</span>
             </span>
             <span className="token-separator">•</span>
             <span className="token-stat">
               <span className="token-value">{message.tokenUsage.completion_tokens.toLocaleString()}</span>
-              <span className="token-type">{t.outputTokens}</span>
+              <span className="token-type">Out</span>
             </span>
             <span className="token-separator">•</span>
             <span className="token-stat">

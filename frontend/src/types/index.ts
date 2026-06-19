@@ -141,6 +141,7 @@ export interface MiniVerse {
   is_shared?: boolean;
   is_owner?: boolean;  // true if current user owns this Mini Verse
   owner_username?: string;  // username of owner (for shared Mini Verses)
+  owner_email?: string; // email of owner
   is_favorited?: boolean;  // true if current user has favorited this shared Mini Verse
 }
 
