@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
-  namespace: chatapp
+  namespace: chatabtdev
   labels:
     app: backend
 spec:
@@ -17,16 +17,16 @@ spec:
     spec:
       containers:
         - name: backend
-          image: hciacr.azurecr.io/chatapp-backend:latest
+          image: hciacr.azurecr.io/chatabtdev-backend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 7000
               name: http
           envFrom:
             - configMapRef:
-                name: chatapp-config
+                name: chatabtdev-config
             - secretRef:
-                name: chatapp-secrets
+                name: chatabtdev-secrets
           env:
             - name: FLASK_APP
               value: "app.py"
@@ -43,9 +43,9 @@ spec:
             - name: https_proxy
               value: ""
             - name: NO_PROXY
-              value: "localhost,127.0.0.1,dbdept-scan,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,dbdept-scan,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
             - name: no_proxy
-              value: "localhost,127.0.0.1,dbdept-scan,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,dbdept-scan,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
           volumeMounts:
             - name: user-files
               mountPath: /app/user_files
@@ -59,23 +59,23 @@ spec:
               mountPath: /app/saved_responses
           resources:
             requests:
-              memory: "1Gi"
-              cpu: "1000m"
-            limits:
               memory: "2Gi"
-              cpu: "1200m"
+              cpu: "2000m"
+            limits:
+              memory: "6Gi"
+              cpu: "4000m"
           livenessProbe:
             httpGet:
               path: /api/health
               port: 7000
-            initialDelaySeconds: 60
+            initialDelaySeconds: 120
             periodSeconds: 30
             timeoutSeconds: 10
           readinessProbe:
             httpGet:
               path: /api/health
               port: 7000
-            initialDelaySeconds: 30
+            initialDelaySeconds: 60
             periodSeconds: 10
             timeoutSeconds: 5
       # PRODUCTION MODE: Using PVC for persistent storage

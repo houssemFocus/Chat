@@ -1,0 +1,14 @@
+# StorageClass for chatabtdev on Azure Kubernetes Service (AKS)
+# Apply this file instead of storageclass.yaml when deploying to Azure
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: chatabtdev-storage
+  labels:
+    app: chatabtdev
+provisioner: disk.csi.azure.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+parameters:
+  skuName: StandardSSD_LRS

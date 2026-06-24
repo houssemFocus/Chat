@@ -1,0 +1,16 @@
+# Frontend Cluster Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+  namespace: ragbct
+  labels:
+    app: frontend
+spec:
+  ports:
+    - port: 80
+      targetPort: 80
+      name: http
+  selector:
+    app: frontend
+  type: ClusterIP

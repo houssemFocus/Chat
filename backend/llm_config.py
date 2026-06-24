@@ -53,11 +53,11 @@ _vision_settings_cache: Optional[Dict[str, Any]] = None
 _llm_settings_cache: Optional[Dict[str, Any]] = None
 
 # ==================== EMBEDDING CONFIGURATION ====================
-# Embeddings use Ollama - settings fetched from database (admin configurable)
-# Direct Ollama port 11434 for embeddings
+# Embeddings use OpenAI-compatible llama.cpp server - settings fetched from database
+# Direct llama.cpp port 10101 for embeddings
 
 _EMBEDDING_DEFAULTS = {
-    'embedding_base_url': os.getenv("OLLAMA_BASE_URL", "http://172.21.29.2:11434"),
+    'embedding_base_url': os.getenv("OLLAMA_BASE_URL", "http://172.21.29.2:10101/v1"),
     'embedding_model': os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding:8b"),
     'embedding_dimension': os.getenv("OLLAMA_EMBEDDING_DIMENSION", "4096")
 }
@@ -65,10 +65,24 @@ _EMBEDDING_DEFAULTS = {
 # Cache for embedding settings (cleared when admin updates settings)
 _embedding_settings_cache: Optional[Dict[str, Any]] = None
 
-# ==================== QDRANT CONFIGURATION ====================
 
-QDRANT_HOST = os.getenv('QDRANT_HOST', None)  # None = use local file storage
-QDRANT_PORT = int(os.getenv('QDRANT_PORT', '6333'))
+
+# ==================== MILVUS CONFIGURATION ====================
+# ChatApp normal RAG and MiniVerse RAG use Milvus (replacing Qdrant).
+# RAG Juridique (LightRAG) uses its own separate Milvus collections — no conflict
+# because collection names are prefixed:
+#   ChatApp RAG     → chatapp_user_<id>_conv_<cid>   or  chatapp_user_<id>_default
+#   ChatApp MiniVerse → chatapp_mv_<miniverse_id>
+#   RAG Juridique   → lightrag_* (managed entirely by the hybrid_rag_system backend)
+
+MILVUS_URI = os.getenv('CHATAPP_MILVUS_URI', 'http://localhost:19530')
+MILVUS_USER = os.getenv('CHATAPP_MILVUS_USER', '')
+MILVUS_PASSWORD = os.getenv('CHATAPP_MILVUS_PASSWORD', '')
+MILVUS_TOKEN = os.getenv('CHATAPP_MILVUS_TOKEN', '')
+
+# Prefixes used for ChatApp collections — keep fully separated from LightRAG collections
+MILVUS_CHATAPP_PREFIX = 'chatapp'         # → chatapp_user_* and chatapp_mv_*
+MILVUS_MINIVERSE_PREFIX = 'chatapp_mv'    # → chatapp_mv_<id>
 
 # ==================== RAG CONFIGURATION ====================
 # Optimized for 14K token context budget per LLMVerse slot (350K / 25 parallel)
@@ -431,8 +445,7 @@ def get_config_summary() -> dict:
         "vision_url": get_ollama_vision_base_url(),
         "pdf_image_model": get_pdf_image_model(),
         "miniverse_inference_model": MINIVERSE_INFERENCE_MODEL,
-        "qdrant_host": QDRANT_HOST,
-        "qdrant_port": QDRANT_PORT,
+        "milvus_uri": MILVUS_URI,
         "rag_chunk_size": RAG_CHUNK_SIZE,
         "rag_top_k": RAG_TOP_K,
     }

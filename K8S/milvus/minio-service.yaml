@@ -1,0 +1,19 @@
+# MinIO Cluster Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: milvus-minio-service
+  namespace: chatabtdev
+  labels:
+    app: milvus-minio
+spec:
+  ports:
+    - port: 9000
+      targetPort: 9000
+      name: api
+    - port: 9001
+      targetPort: 9001
+      name: console
+  selector:
+    app: milvus-minio
+  type: ClusterIP

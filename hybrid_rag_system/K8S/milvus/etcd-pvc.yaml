@@ -1,0 +1,15 @@
+# etcd Persistent Volume Claim for Milvus Metadata
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: milvus-etcd-pvc
+  namespace: ragbct
+  labels:
+    app: milvus-etcd
+spec:
+  storageClassName: ragbct-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 4Gi

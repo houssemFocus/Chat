@@ -3,20 +3,20 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider } from './contexts/ChatContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { MiniVerseProvider, useMiniVerse } from './contexts/MiniVerseContext';
+import { RagJuridiqueProvider } from './contexts/RagJuridiqueContext';
 import { Sidebar } from './components/Sidebar';
 import { ChatContainer } from './components/ChatContainer';
 import { Settings } from './components/Settings';
-
 import { FileManager } from './components/FileManager';
 import { Login } from './components/Login';
 import { SharedConversation } from './components/SharedConversation';
 import { MiniVerseSidebar } from './components/MiniVerseSidebar';
 import { MiniVerseChat } from './components/MiniVerseChat';
 import { MiniVerseEditor } from './components/MiniVerseEditor';
-import { MiniVerse } from './types';
+import { RagJuridiqueChat } from './components/RagJuridiqueChat';
+import { RagJuridiqueAdmin } from './components/RagJuridiqueAdmin';
+import { MiniVerse, AppView } from './types';
 import './styles/App.css';
-
-type AppView = 'chat' | 'fileManager' | 'miniVerseEditor';
 
 // Simple router to check if we're on a shared conversation page
 function useRouter() {
@@ -60,6 +60,11 @@ function MainApp() {
     setIsNavigationBlocked(false);
   };
 
+  const handleSelectApp = (view: AppView) => {
+    if (isNavigationBlocked) return;
+    setCurrentView(view);
+  };
+
   const renderMainContent = () => {
     switch (currentView) {
       case 'fileManager':
@@ -73,6 +78,10 @@ function MainApp() {
             onBlockingChange={setIsNavigationBlocked}
           />
         );
+      case 'ragJuridique':
+        return <RagJuridiqueChat />;
+      case 'ragJuridiqueAdmin':
+        return <RagJuridiqueAdmin />;
       default:
         return currentMiniVerse ? <MiniVerseChat /> : <ChatContainer />;
     }
@@ -82,14 +91,17 @@ function MainApp() {
     <div className="app">
       <Sidebar
         isNavigationBlocked={isNavigationBlocked}
+        currentView={currentView}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFileManager={() => setCurrentView('fileManager')}
         onCloseFileManager={() => setCurrentView('chat')}
+        onSelectApp={handleSelectApp}
         miniVerseSection={
           <MiniVerseSidebar
             isNavigationBlocked={isNavigationBlocked}
             onOpenMiniVerseSettings={handleOpenMiniVerseEditor}
             onCreateMiniVerse={() => handleOpenMiniVerseEditor()}
+            onSelectApp={handleSelectApp}
           />
         }
       />
@@ -98,6 +110,7 @@ function MainApp() {
     </div>
   );
 }
+
 
 function AppContent() {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -127,7 +140,9 @@ function AppContent() {
     <NotificationProvider>
       <ChatProvider>
         <MiniVerseProvider>
-          <MainApp />
+          <RagJuridiqueProvider>
+            <MainApp />
+          </RagJuridiqueProvider>
         </MiniVerseProvider>
       </ChatProvider>
     </NotificationProvider>

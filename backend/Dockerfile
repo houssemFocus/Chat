@@ -12,13 +12,18 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     curl \
     default-jre \
+    python3-pkg-resources \
     && rm -rf /var/lib/apt/lists/*
+
+# Fix for pkg_resources not found in python 3.11 with newer setuptools
+ENV PYTHONPATH=/usr/lib/python3/dist-packages
 
 # Copy requirements first for better caching
 COPY requirements.txt .
 
 # Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org --no-cache-dir uv setuptools \
+    && uv pip install --system --no-cache -r requirements.txt
 
 # Copy application code
 COPY . .

@@ -1,0 +1,9 @@
+data/
+models/
+logs/
+__pycache__/
+*.pyc
+.env
+.git
+testData/
+CUserspcDesktopRAGbct_documentsbct_documentsfrench/

@@ -91,46 +91,13 @@ class PDFImageProcessor:
     @staticmethod
     def get_available_model() -> str:
         """
-        Get the best available model for image description.
-        Uses centralized configuration for the default model.
-        Connects to vision Ollama server at 172.21.29.2:11434.
-
-        Returns:
-            Model name to use
+        Get the default multimodal model from centralized configuration.
         """
-        default_model = get_pdf_image_model()
-        ollama_url = get_ollama_vision_base_url()
-        headers = get_ollama_vision_request_headers()
-        verify_ssl = get_ollama_vision_verify_ssl()
-
         try:
-            with httpx.Client(verify=verify_ssl, timeout=30.0, trust_env=False) as client:
-                response = client.get(f"{ollama_url}/api/tags", headers=headers)
-                response.raise_for_status()
-                models_data = response.json()
-
-            available_models = [m['name'] if isinstance(m, dict) else m.get('model', '')
-                              for m in models_data.get('models', [])]
-
-            # Try configured default model first
-            if default_model in available_models:
-                return default_model
-
-            # Try fallback models
-            for model in PDFImageProcessor.FALLBACK_MODELS:
-                if model in available_models:
-                    return model
-
-            # If no preferred model found, use the first available model
-            if available_models:
-                return available_models[0]
-
-            raise ValueError("No models available in Ollama")
-
-        except Exception as e:
-            print(f"Warning: Could not get available models: {str(e)}")
-            # Return default and let it fail later if not available
-            return default_model
+            from llm_config import get_default_model
+            return get_default_model()
+        except ImportError:
+            return "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
 
     @staticmethod
     def generate_image_description(image_base64: str, model: str = None) -> str:
@@ -144,45 +111,35 @@ class PDFImageProcessor:
         Returns:
             Detailed text description of the image (2-3 sentences summarizing the information)
         """
-        if model is None:
-            model = get_pdf_image_model()
-
-        # Use vision-specific Ollama server (172.21.29.2:11434)
-        ollama_url = get_ollama_vision_base_url()
-        headers = get_ollama_vision_request_headers()
-        headers['Content-Type'] = 'application/json'
-        verify_ssl = get_ollama_vision_verify_ssl()
-
         try:
+            from llmverse_service import llmverse_chat
+            
             # Create prompt for detailed image description (2-3 sentences)
             prompt = "Describe this image in 2-3 sentences. Provide details about the main content, key objects, any visible text, data, charts, diagrams, or important information. Be specific and informative."
 
-            # Build chat payload with image
-            # Disable thinking mode for qwen3-vl to get direct responses
-            chat_payload = {
-                'model': model,
-                'messages': [{
-                    'role': 'user',
-                    'content': prompt,
-                    'images': [image_base64]
-                }],
-                'stream': False,
-                'options': {
-                    'num_ctx': 4096  # Context window for image processing
-                },
-                'think': False  # Disable thinking mode for faster, direct responses
-            }
+            # Build messages for LLMVerse (OpenAI compatible format)
+            # The mimeType is assumed jpeg, but we use the base64 directly
+            messages = [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                    ]
+                }
+            ]
 
-            # Generate description using httpx POST to Ollama API
-            # Use extended timeout for vision model processing (can take longer with images)
-            vision_timeout = httpx.Timeout(connect=30.0, read=300.0, write=30.0, pool=30.0)
-            with httpx.Client(verify=verify_ssl, timeout=vision_timeout, trust_env=False) as client:
-                response = client.post(f"{ollama_url}/api/chat", json=chat_payload, headers=headers)
-                response.raise_for_status()
-                result = response.json()
-
-            description = result['message']['content']
-            return description.strip()
+            # Use LLMVerse chat
+            result = llmverse_chat(
+                messages=messages,
+                max_tokens=1000,
+                enable_thinking=False
+            )
+            
+            if result.get("success"):
+                return result.get("content", "").strip()
+            else:
+                return f"[Error generating image description: {result.get('error')}]"
 
         except Exception as e:
             # Return error message as description

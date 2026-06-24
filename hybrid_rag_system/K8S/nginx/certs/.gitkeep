@@ -1,0 +1,8 @@
+# This directory should contain:
+# - cert.pem : SSL certificate
+# - key.pem  : SSL private key
+#
+# Copy your certificates here before building the nginx Docker image.
+# For local dev, you can generate self-signed certs using ../generate-certs.ps1
+# For production, use your real SSL certificates.
+

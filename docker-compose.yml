@@ -1,24 +1,5 @@
 services:
 
-  # Qdrant Vector Database
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: chatapp-qdrant
-    restart: unless-stopped
-    ports:
-      - "${QDRANT_PORT:-6333}:6333"
-      - "${QDRANT_GRPC_PORT:-6334}:6334"
-    volumes:
-      - qdrant_data:/qdrant/storage
-    networks:
-      - chatapp-network
-    healthcheck:
-      test: [ "CMD-SHELL", "bash -c ':> /dev/tcp/localhost/6333' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   # Web Search Service
   websearch:
     build:
@@ -88,15 +69,15 @@ services:
       - OLLAMA_VISION_ENABLE_THINKING=${OLLAMA_VISION_ENABLE_THINKING:-false} # Disable thinking for speed
       # Oracle Configuration (Company Environment: DBDEPT-scan.bank-sud.tn/DEPTABT)
       - NLS_LANG=.AL32UTF8
-      - CHATAPP_ORACLE_DB_HOST=${CHATAPP_ORACLE_DB_HOST:-DBDEPT-scan.bank-sud.tn}
+      - CHATAPP_ORACLE_DB_HOST=${CHATAPP_ORACLE_DB_HOST:-oracle}
       - CHATAPP_ORACLE_DB_PORT=${CHATAPP_ORACLE_DB_PORT:-1521}
-      - CHATAPP_ORACLE_DB_NAME=${CHATAPP_ORACLE_DB_NAME:-DEPTABT}
-      - CHATAPP_ORACLE_DB_USER=${CHATAPP_ORACLE_DB_USER:-CHATABT}
-      - CHATAPP_ORACLE_DB_PASSWORD=${CHATAPP_ORACLE_DB_PASSWORD:-N8d2siG6jgdfFpa4h16}
-      # Qdrant Configuration
-      - QDRANT_HOST=chatapp-qdrant
-      - QDRANT_PORT=6333
+      - CHATAPP_ORACLE_DB_NAME=${CHATAPP_ORACLE_DB_NAME:-orclpdb}
+      - CHATAPP_ORACLE_DB_USER=${CHATAPP_ORACLE_DB_USER:-system}
+      - CHATAPP_ORACLE_DB_PASSWORD=${CHATAPP_ORACLE_DB_PASSWORD:-Mezzimt3.1}
+      # Milvus Configuration
+      - CHATAPP_MILVUS_URI=${CHATAPP_MILVUS_URI:-http://milvus-standalone:19530}
       # RAG Configuration
+      - RAG_JURIDIQUE_URL=${RAG_JURIDIQUE_URL:-http://rag-api:15002}
       - RAG_SIZE_THRESHOLD=${RAG_SIZE_THRESHOLD:-2000}
       - RAG_CHUNK_SIZE=${RAG_CHUNK_SIZE:-1000}
       - RAG_CHUNK_OVERLAP=${RAG_CHUNK_OVERLAP:-200}
@@ -128,8 +109,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      qdrant:
-        condition: service_healthy
       websearch:
         condition: service_healthy
     networks:
@@ -140,6 +119,127 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+  # Oracle Database is provided by the host machine (Windows)
+
+  # Neo4j Graph Database
+  neo4j:
+    image: neo4j:latest
+    container_name: chatabt-neo4j-lightrag
+    ports:
+      - "7474:7474" # HTTP
+      - "7687:7687" # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/password
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+    volumes:
+      - ./hybrid_rag_system/backend/data/neo4j/data:/data
+      - ./hybrid_rag_system/backend/data/neo4j/logs:/logs
+      - ./hybrid_rag_system/backend/data/neo4j/import:/var/lib/neo4j/import
+      - ./hybrid_rag_system/backend/data/neo4j/plugins:/plugins
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "RETURN 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - chatapp-network
+
+  # Milvus Dependencies
+  etcd:
+    container_name: chatabt-milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.5
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ./hybrid_rag_system/backend/data/milvus/etcd:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls=http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - chatapp-network
+
+  minio:
+    container_name: chatabt-milvus-minio
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "9001:9001"
+      - "9000:9000"
+    volumes:
+      - ./hybrid_rag_system/backend/data/milvus/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - chatapp-network
+
+  # Milvus Standalone
+  milvus-standalone:
+    container_name: chatabt-milvus-standalone
+    image: milvusdb/milvus:v2.4.5
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes:
+      - ./hybrid_rag_system/backend/data/milvus/milvus:/var/lib/milvus
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - chatapp-network
+
+  # Hybrid RAG API
+  rag-api:
+    build:
+      context: ./hybrid_rag_system/backend
+      dockerfile: Dockerfile
+    container_name: chatabt-backend-api
+    ports:
+      - "15002:15002"
+    environment:
+      - NEO4J_URI=bolt://neo4j:7687
+      - MILVUS_URI=http://milvus-standalone:19530
+      - OLLAMA_HOST=https://172.21.29.2
+
+    volumes:
+      - ./hybrid_rag_system/backend/.env:/app/.env
+      - ./hybrid_rag_system/backend/data:/app/data
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      milvus-standalone:
+        condition: service_healthy
+    command: ["python", "-m", "uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "15002"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - chatapp-network
+
 
   # Frontend Service
   frontend:
@@ -186,9 +286,9 @@ networks:
     driver: bridge
 
 volumes:
-  qdrant_data:
   user_files:
   generated_files:
   miniverse_stores:
   vector_store:
   saved_responses:
+  huggingface_cache:

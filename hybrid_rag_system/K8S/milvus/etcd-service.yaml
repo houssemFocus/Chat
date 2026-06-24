@@ -1,0 +1,19 @@
+# etcd Cluster Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: milvus-etcd-service
+  namespace: ragbct
+  labels:
+    app: milvus-etcd
+spec:
+  ports:
+    - port: 2379
+      targetPort: 2379
+      name: client
+    - port: 2380
+      targetPort: 2380
+      name: peer
+  selector:
+    app: milvus-etcd
+  type: ClusterIP

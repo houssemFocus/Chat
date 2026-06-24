@@ -1,0 +1,19 @@
+# Milvus Standalone Cluster Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: milvus-standalone-service
+  namespace: chatabtdev
+  labels:
+    app: milvus-standalone
+spec:
+  ports:
+    - port: 19530
+      targetPort: 19530
+      name: grpc
+    - port: 9091
+      targetPort: 9091
+      name: health
+  selector:
+    app: milvus-standalone
+  type: ClusterIP

@@ -3,19 +3,21 @@ import { Plus, ChevronDown, ChevronRight, Trash2, Settings as SettingsIcon, Mess
 import { useMiniVerse } from '../contexts/MiniVerseContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useTranslation } from '../i18n/useTranslation';
-import { MiniVerse, MiniVerseConversation } from '../types';
+import { MiniVerse, MiniVerseConversation, AppView } from '../types';
 import { MiniVerseShareModal } from './MiniVerseShareModal';
 
 interface MiniVerseSidebarProps {
   onOpenMiniVerseSettings: (miniVerse?: MiniVerse) => void;
   onCreateMiniVerse: () => void;
   isNavigationBlocked?: boolean;
+  onSelectApp?: (view: AppView) => void;
 }
 
 export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
   onOpenMiniVerseSettings,
   onCreateMiniVerse,
   isNavigationBlocked,
+  onSelectApp,
 }) => {
   const {
     miniVerses,
@@ -124,6 +126,7 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
   const handleSelectMiniVerse = async (mv: MiniVerse) => {
     if (isNavigationBlocked) return;
     await selectMiniVerse(mv.id);
+    if (onSelectApp) onSelectApp('chat');
 
     // Always expand and load conversations when selecting a Mini Verse
     // This ensures the conversation history is visible immediately
@@ -183,9 +186,10 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
 
     setLoading('newChat', miniVerseId, true);
     try {
+      await selectMiniVerse(miniVerseId);
       const convId = await createConversation(miniVerseId);
       if (convId) {
-        await selectMiniVerse(miniVerseId);
+        if (onSelectApp) onSelectApp('chat');
         // Refresh the cache for this Mini Verse
         const convs = await loadConversations(miniVerseId);
         setConversationsCache(prev => ({
@@ -402,8 +406,8 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                             <div
                               key={conv.id}
                               className={`miniverse-conversation-item ${isConvActive ? 'active' : ''} ${isNavigationBlocked ? 'disabled' : ''}`}
-                              onClick={(e) => { if (!isNavigationBlocked) { e.stopPropagation(); selectConversation(conv.id, mv.id); } }}
-                              onKeyDown={(e) => { if (!isNavigationBlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); selectConversation(conv.id, mv.id); } }}
+                              onClick={(e) => { if (!isNavigationBlocked) { e.stopPropagation(); selectConversation(conv.id, mv.id); if (onSelectApp) onSelectApp('chat'); } }}
+                              onKeyDown={(e) => { if (!isNavigationBlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); selectConversation(conv.id, mv.id); if (onSelectApp) onSelectApp('chat'); } }}
                               role="listitem"
                               tabIndex={isNavigationBlocked ? -1 : 0}
                               aria-selected={isConvActive}

@@ -156,6 +156,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
             ref={fileUploadRef}
             onFilesProcessed={handleFilesProcessed}
             disabled={disabled}
+            conversationId={conversationId}
           />
           <button
             type="button"

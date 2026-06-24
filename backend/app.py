@@ -28,6 +28,7 @@ from file_storage import FileStorage
 from web_search import WebSearchTool, WebSearchRAG
 from rag_service import get_rag_service, RAG_SIZE_THRESHOLD
 from miniverse_rag_service import get_miniverse_rag_service
+from rag_juridique_service import rag_juridique_bp
 from document_generator import DocumentGenerator
 from llmverse_service import llmverse_chat_stream, llmverse_chat, check_llmverse_health, LLMVERSE_MODEL
 from ollama_service import ollama_vision_chat_stream, ollama_chat
@@ -147,6 +148,9 @@ except Exception as e:
 
 # Register authentication blueprint (simulated AD, replacing Keycloak/OIDC)
 app.register_blueprint(oidc_bp)
+
+# Register RAG Juridique blueprint (LightRAG + Neo4j + Milvus proxy)
+app.register_blueprint(rag_juridique_bp, url_prefix='/api/rag-juridique')
 
 # Default configuration - use local Ollama
 # In Docker, use OLLAMA_BASE_URL env var (set to host.docker.internal in docker-compose)
@@ -2291,7 +2295,10 @@ def get_conversations():
     """Get all conversations for the current user."""
     try:
         user = get_current_user()
-        conversations = ConversationDatabase.get_user_conversations(user['id'])
+        all_conversations = ConversationDatabase.get_user_conversations(user['id'])
+        # Filter out RAG Juridique conversations from the main chat list (by model or fallback to title)
+        conversations = [c for c in all_conversations if c.get('model') != 'rag_juridique' and c.get('title') != 'RAG Juridique']
+        
         return jsonify({
             "success": True,
             "conversations": conversations

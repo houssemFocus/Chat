@@ -1,6 +1,6 @@
 # Backend Persistent Volumes
 # All PVs bound to corresponding PVCs
-# StorageClass: chatapp-storage
+# StorageClass: chatabtdev-storage
 
 ---
 # User Files Persistent Volume
@@ -11,17 +11,17 @@ metadata:
   labels:
     app: backend
 spec:
-  storageClassName: chatapp-storage
+  storageClassName: chatabtdev-storage
   capacity:
     storage: 5Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   claimRef:
-    namespace: chatapp
+    namespace: chatabtdev
     name: backend-user-files-pvc
   hostPath:
-    path: /mnt/data/chatapp/backend/user_files
+    path: /mnt/data/chatabtdev/backend/user_files
     type: DirectoryOrCreate
 
 ---
@@ -33,17 +33,17 @@ metadata:
   labels:
     app: backend
 spec:
-  storageClassName: chatapp-storage
+  storageClassName: chatabtdev-storage
   capacity:
     storage: 5Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   claimRef:
-    namespace: chatapp
+    namespace: chatabtdev
     name: backend-generated-files-pvc
   hostPath:
-    path: /mnt/data/chatapp/backend/generated_files
+    path: /mnt/data/chatabtdev/backend/generated_files
     type: DirectoryOrCreate
 
 ---
@@ -55,17 +55,17 @@ metadata:
   labels:
     app: backend
 spec:
-  storageClassName: chatapp-storage
+  storageClassName: chatabtdev-storage
   capacity:
     storage: 5Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   claimRef:
-    namespace: chatapp
+    namespace: chatabtdev
     name: backend-miniverse-pvc
   hostPath:
-    path: /mnt/data/chatapp/backend/miniverse_stores
+    path: /mnt/data/chatabtdev/backend/miniverse_stores
     type: DirectoryOrCreate
 
 ---
@@ -77,17 +77,17 @@ metadata:
   labels:
     app: backend
 spec:
-  storageClassName: chatapp-storage
+  storageClassName: chatabtdev-storage
   capacity:
     storage: 5Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   claimRef:
-    namespace: chatapp
+    namespace: chatabtdev
     name: backend-vector-store-pvc
   hostPath:
-    path: /mnt/data/chatapp/backend/vector_store
+    path: /mnt/data/chatabtdev/backend/vector_store
     type: DirectoryOrCreate
 
 ---
@@ -99,16 +99,16 @@ metadata:
   labels:
     app: backend
 spec:
-  storageClassName: chatapp-storage
+  storageClassName: chatabtdev-storage
   capacity:
     storage: 2Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   claimRef:
-    namespace: chatapp
+    namespace: chatabtdev
     name: backend-saved-responses-pvc
   hostPath:
-    path: /mnt/data/chatapp/backend/saved_responses
+    path: /mnt/data/chatabtdev/backend/saved_responses
     type: DirectoryOrCreate
 

@@ -1,10 +1,11 @@
 import React, { ReactNode, useState, useEffect, useRef, useCallback } from 'react';
-import { MessageSquarePlus, Trash2, Settings as SettingsIcon, Share2, Menu, X, PanelLeftClose, PanelLeft, Clock } from 'lucide-react';
+import { MessageSquarePlus, Trash2, Settings as SettingsIcon, Share2, Menu, X, PanelLeftClose, PanelLeft, Clock, ChevronDown, ChevronRight, Loader2, MessageSquare } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useMiniVerse } from '../contexts/MiniVerseContext';
 import { useTranslation } from '../i18n';
+import { useRagJuridique } from '../contexts/RagJuridiqueContext';
 
 interface SidebarProps {
   onOpenSettings: () => void;
@@ -12,6 +13,8 @@ interface SidebarProps {
   onCloseFileManager: () => void;
   miniVerseSection?: ReactNode;
   isNavigationBlocked?: boolean;
+  currentView?: string;
+  onSelectApp?: (view: 'chat' | 'fileManager' | 'miniVerseEditor' | 'ragJuridique' | 'ragJuridiqueAdmin') => void;
 }
 
 const MIN_SIDEBAR_WIDTH = 180;
@@ -19,7 +22,7 @@ const MAX_SIDEBAR_WIDTH = 500;
 const DEFAULT_SIDEBAR_WIDTH = 260;
 const COLLAPSED_WIDTH = 0;
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileManager, miniVerseSection, isNavigationBlocked }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileManager, miniVerseSection, isNavigationBlocked, currentView, onSelectApp }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -32,6 +35,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
+
+  const [isRagExpanded, setIsRagExpanded] = useState(false);
+  const ragContext = useRagJuridique();
 
   // Save sidebar width to localStorage
   useEffect(() => {
@@ -133,7 +139,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
   } = useChat();
   const { selectMiniVerse: clearMiniVerse } = useMiniVerse();
   const { confirm, success, error } = useNotification();
-  const { } = useAuth();
+  const { user } = useAuth();
+  const isAdmin = (user as { is_admin?: boolean } | null)?.is_admin === true;
 
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
@@ -155,6 +162,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
     if (isNavigationBlocked) return;
     onCloseFileManager(); // Close file manager when switching to a conversation
     clearMiniVerse(null); // Clear Mini Verse selection to show regular chat
+    if (onSelectApp) onSelectApp('chat');
     selectConversation(id);
   };
 
@@ -280,7 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
           <div className="new-chat-buttons">
             <button
               className="new-chat-button"
-              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewConversation(); closeMobileSidebar(); } }}
+              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewConversation(); if (onSelectApp) onSelectApp('chat'); closeMobileSidebar(); } }}
               title={t.newChat}
               disabled={isNavigationBlocked}
             >
@@ -289,7 +297,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
             </button>
             <button
               className="new-temp-chat-button"
-              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewTemporaryConversation(); closeMobileSidebar(); } }}
+              onClick={() => { if (!isNavigationBlocked) { clearMiniVerse(null); createNewTemporaryConversation(); if (onSelectApp) onSelectApp('chat'); closeMobileSidebar(); } }}
               title={t.newTemporaryChat}
               disabled={isNavigationBlocked}
             >
@@ -339,6 +347,117 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, onCloseFileMan
               <p>{t.noConversationsYet}</p>
               <p className="empty-state-hint">{t.clickNewChatToStart}</p>
             </div>
+          )}
+        </div>
+
+        {/* ── Applications Section ── */}
+        <div className="sidebar-apps-section">
+          <div className="sidebar-apps-title">Applications</div>
+          <div className="miniverse-item-container" style={{ padding: '0 8px', marginBottom: '2px' }}>
+            <div 
+              className={`miniverse-item ${currentView === 'ragJuridique' ? 'active' : ''}`}
+              onClick={() => {
+                if (!isNavigationBlocked && onSelectApp) {
+                  onSelectApp('ragJuridique');
+                  closeMobileSidebar();
+                }
+              }}
+              style={{ borderLeftColor: '#c9a96e' }}
+            >
+              <button
+                type="button"
+                className="miniverse-expand-button"
+                onClick={(e) => { e.stopPropagation(); e.preventDefault(); setIsRagExpanded(!isRagExpanded); }}
+              >
+                {isRagExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              <span className="miniverse-icon">⚖️</span>
+              <div className="miniverse-info">
+                <div className="miniverse-name-row">
+                  <span className="miniverse-name">RAG Juridique</span>
+                </div>
+              </div>
+              <div className="miniverse-actions">
+                <button
+                  type="button"
+                  className="miniverse-action-button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isNavigationBlocked) {
+                      ragContext.createConversation();
+                      if (onSelectApp) onSelectApp('ragJuridique');
+                      closeMobileSidebar();
+                    }
+                  }}
+                  title={t.newChat}
+                >
+                  <MessageSquarePlus size={14} />
+                </button>
+              </div>
+            </div>
+            
+            {isRagExpanded && (
+              <div className="miniverse-conversations">
+                {ragContext.conversations.length > 0 ? (
+                  ragContext.conversations.map(conv => (
+                    <div
+                      key={conv.id}
+                      className={`miniverse-conversation-item ${ragContext.activeConversationId === conv.id && currentView === 'ragJuridique' ? 'active' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        ragContext.selectConversation(conv.id);
+                        if (onSelectApp) onSelectApp('ragJuridique');
+                        closeMobileSidebar();
+                      }}
+                    >
+                      <MessageSquare size={12} />
+                      <span className="conversation-title">{conv.title || 'Nouvelle conversation'}</span>
+                      <div className="conversation-actions">
+                        <button
+                          type="button"
+                          className="conversation-action-button danger"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            const confirmed = await confirm({
+                              title: t.deleteConversation,
+                              message: t.deleteConversationMessage,
+                              confirmText: t.delete,
+                              cancelText: t.cancel,
+                              variant: 'danger',
+                            });
+                            if (confirmed) {
+                              ragContext.deleteConversation(conv.id);
+                            }
+                          }}
+                          disabled={ragContext.loadingDeleteId === conv.id}
+                        >
+                          {ragContext.loadingDeleteId === conv.id ? <Loader2 size={10} className="spinning" /> : <Trash2 size={10} />}
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ padding: '8px 12px', fontSize: '12px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                    Aucune conversation
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {isAdmin && (
+            <button
+              className={`sidebar-app-item admin ${currentView === 'ragJuridiqueAdmin' ? 'active' : ''}`}
+              onClick={() => {
+                if (!isNavigationBlocked && onSelectApp) {
+                  onSelectApp('ragJuridiqueAdmin');
+                  closeMobileSidebar();
+                }
+              }}
+              disabled={isNavigationBlocked}
+            >
+              <span className="sidebar-app-icon">🗂️</span>
+              <span className="sidebar-app-label">Admin Ingestion</span>
+            </button>
           )}
         </div>
 

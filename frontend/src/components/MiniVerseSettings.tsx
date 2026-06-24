@@ -27,7 +27,7 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
   const { createMiniVerse, updateMiniVerse, uploadDocument, deleteDocument, addUrl, deleteUrl, refreshUrl, selectMiniVerse, enhancePrompt } = useMiniVerse();
   const { settings } = useChat();
   const { success, error } = useNotification();
-  const { } = useAuth();
+  const { token } = useAuth();
   const { t } = useTranslation();
 
   // Wizard state
@@ -615,7 +615,9 @@ export const MiniVerseSettings: React.FC<MiniVerseSettingsProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
         },
+        credentials: 'include',
         body: JSON.stringify({
           name, domain, system_prompt: systemPrompt,
           enable_web_search: enableWebSearch,

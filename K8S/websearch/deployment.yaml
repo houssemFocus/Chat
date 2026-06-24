@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: websearch
-  namespace: chatapp
+  namespace: chatabtdev
   labels:
     app: websearch
 spec:
@@ -18,44 +18,44 @@ spec:
     spec:
       containers:
         - name: websearch
-          image: hciacr.azurecr.io/chatapp-websearch:latest
+          image: hciacr.azurecr.io/chatabtdev-websearch:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8001
               name: http
           envFrom:
             - configMapRef:
-                name: chatapp-config
+                name: chatabtdev-config
             - secretRef:
-                name: chatapp-secrets
+                name: chatabtdev-secrets
           env:
             - name: HTTP_PROXY
               value: "http://SVC.CHAT.ABT:cL3T5mnFgVbe6i452UyDTH@172.30.6.101:8080"
             - name: HTTPS_PROXY
               value: "http://SVC.CHAT.ABT:cL3T5mnFgVbe6i452UyDTH@172.30.6.101:8080"
             - name: NO_PROXY
-              value: "localhost,127.0.0.1,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
             - name: no_proxy
-              value: "localhost,127.0.0.1,qdrant-service,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
+              value: "localhost,127.0.0.1,backend-service,websearch-service,frontend-service,.svc,.cluster.local,10.0.0.0/8,172.21.29.2,172.21.29.3,10.244.0.0/16,10.96.0.0/12"
           resources:
             requests:
-              memory: "256Mi"
-              cpu: "200m"
+              memory: "512Mi"
+              cpu: "500m"
             limits:
-              memory: "1Gi"
-              cpu: "300m"
+              memory: "2Gi"
+              cpu: "1500m"
           livenessProbe:
             httpGet:
               path: /health
               port: 8001
-            initialDelaySeconds: 30
+            initialDelaySeconds: 60
             periodSeconds: 30
             timeoutSeconds: 10
           readinessProbe:
             httpGet:
               path: /health
               port: 8001
-            initialDelaySeconds: 10
+            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
       imagePullSecrets:

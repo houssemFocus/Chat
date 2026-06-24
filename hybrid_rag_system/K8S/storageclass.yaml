@@ -1,0 +1,13 @@
+# StorageClass for RAGBCT on Azure Kubernetes Service (AKS)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ragbct-storage
+  labels:
+    app: ragbct
+provisioner: disk.csi.azure.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+parameters:
+  skuName: StandardSSD_LRS

@@ -31,7 +31,7 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
   const { createMiniVerse, updateMiniVerse, deleteMiniVerse, uploadDocument, deleteDocument, addUrl, deleteUrl, refreshUrl, selectMiniVerse, currentMiniVerse, enhancePrompt } = useMiniVerse();
   const { settings } = useChat();
   const { success, error } = useNotification();
-  const { } = useAuth();
+  const { token } = useAuth();
   const { t } = useTranslation();
 
   // Get translated preset name and description
@@ -378,7 +378,9 @@ export const MiniVerseEditor: React.FC<MiniVerseEditorProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
         },
+        credentials: 'include',
         body: JSON.stringify({
           name, domain, system_prompt: systemPrompt,
           enable_web_search: enableWebSearch,

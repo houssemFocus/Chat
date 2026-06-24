@@ -1,0 +1,518 @@
+2026/06/04-07:45:49.498601 42 RocksDB version: 6.29.5
+2026/06/04-07:45:49.499568 42 Git sha 0
+2026/06/04-07:45:49.499577 42 Compile date 2024-05-11 02:34:29
+2026/06/04-07:45:49.499617 42 DB SUMMARY
+2026/06/04-07:45:49.499619 42 DB Session ID:  JDFLG2TW03PPIZGR9T7D
+2026/06/04-07:45:49.503715 42 CURRENT file:  CURRENT
+2026/06/04-07:45:49.503720 42 IDENTITY file:  IDENTITY
+2026/06/04-07:45:49.504547 42 MANIFEST file:  MANIFEST-000241 size: 433 Bytes
+2026/06/04-07:45:49.504556 42 SST files in /var/lib/milvus/rdb_data_meta_kv dir, Total Num: 3, files: 000236.sst 000240.sst 000246.sst 
+2026/06/04-07:45:49.504561 42 Write Ahead Log file in /var/lib/milvus/rdb_data_meta_kv: 000245.log size: 45361500 ; 
+2026/06/04-07:45:49.504565 42                         Options.error_if_exists: 0
+2026/06/04-07:45:49.504566 42                       Options.create_if_missing: 1
+2026/06/04-07:45:49.504567 42                         Options.paranoid_checks: 1
+2026/06/04-07:45:49.504568 42             Options.flush_verify_memtable_count: 1
+2026/06/04-07:45:49.504569 42                               Options.track_and_verify_wals_in_manifest: 0
+2026/06/04-07:45:49.504570 42                                     Options.env: 0x7424304772c0
+2026/06/04-07:45:49.504571 42                                      Options.fs: PosixFileSystem
+2026/06/04-07:45:49.504572 42                                Options.info_log: 0x7423c7a90050
+2026/06/04-07:45:49.504573 42                Options.max_file_opening_threads: 16
+2026/06/04-07:45:49.504574 42                              Options.statistics: (nil)
+2026/06/04-07:45:49.504575 42                               Options.use_fsync: 0
+2026/06/04-07:45:49.504576 42                       Options.max_log_file_size: 0
+2026/06/04-07:45:49.504576 42                  Options.max_manifest_file_size: 1073741824
+2026/06/04-07:45:49.504577 42                   Options.log_file_time_to_roll: 0
+2026/06/04-07:45:49.504578 42                       Options.keep_log_file_num: 1000
+2026/06/04-07:45:49.504579 42                    Options.recycle_log_file_num: 0
+2026/06/04-07:45:49.504580 42                         Options.allow_fallocate: 1
+2026/06/04-07:45:49.504581 42                        Options.allow_mmap_reads: 0
+2026/06/04-07:45:49.504581 42                       Options.allow_mmap_writes: 0
+2026/06/04-07:45:49.504582 42                        Options.use_direct_reads: 0
+2026/06/04-07:45:49.504583 42                        Options.use_direct_io_for_flush_and_compaction: 0
+2026/06/04-07:45:49.504584 42          Options.create_missing_column_families: 0
+2026/06/04-07:45:49.504585 42                              Options.db_log_dir: 
+2026/06/04-07:45:49.504586 42                                 Options.wal_dir: 
+2026/06/04-07:45:49.504586 42                Options.table_cache_numshardbits: 6
+2026/06/04-07:45:49.504587 42                         Options.WAL_ttl_seconds: 0
+2026/06/04-07:45:49.504588 42                       Options.WAL_size_limit_MB: 0
+2026/06/04-07:45:49.504589 42                        Options.max_write_batch_group_size_bytes: 1048576
+2026/06/04-07:45:49.504590 42             Options.manifest_preallocation_size: 4194304
+2026/06/04-07:45:49.504591 42                     Options.is_fd_close_on_exec: 1
+2026/06/04-07:45:49.504591 42                   Options.advise_random_on_open: 1
+2026/06/04-07:45:49.504592 42                   Options.experimental_mempurge_threshold: 0.000000
+2026/06/04-07:45:49.504596 42                    Options.db_write_buffer_size: 0
+2026/06/04-07:45:49.504597 42                    Options.write_buffer_manager: 0x7423cb2a00a0
+2026/06/04-07:45:49.504598 42         Options.access_hint_on_compaction_start: 1
+2026/06/04-07:45:49.504599 42  Options.new_table_reader_for_compaction_inputs: 0
+2026/06/04-07:45:49.504599 42           Options.random_access_max_buffer_size: 1048576
+2026/06/04-07:45:49.504600 42                      Options.use_adaptive_mutex: 0
+2026/06/04-07:45:49.504601 42                            Options.rate_limiter: (nil)
+2026/06/04-07:45:49.504632 42     Options.sst_file_manager.rate_bytes_per_sec: 0
+2026/06/04-07:45:49.504634 42                       Options.wal_recovery_mode: 2
+2026/06/04-07:45:49.505378 42                  Options.enable_thread_tracking: 0
+2026/06/04-07:45:49.505386 42                  Options.enable_pipelined_write: 0
+2026/06/04-07:45:49.505387 42                  Options.unordered_write: 0
+2026/06/04-07:45:49.505388 42         Options.allow_concurrent_memtable_write: 1
+2026/06/04-07:45:49.505389 42      Options.enable_write_thread_adaptive_yield: 1
+2026/06/04-07:45:49.505390 42             Options.write_thread_max_yield_usec: 100
+2026/06/04-07:45:49.505390 42            Options.write_thread_slow_yield_usec: 3
+2026/06/04-07:45:49.505391 42                               Options.row_cache: None
+2026/06/04-07:45:49.505392 42                              Options.wal_filter: None
+2026/06/04-07:45:49.505393 42             Options.avoid_flush_during_recovery: 0
+2026/06/04-07:45:49.505394 42             Options.allow_ingest_behind: 0
+2026/06/04-07:45:49.505395 42             Options.preserve_deletes: 0
+2026/06/04-07:45:49.505396 42             Options.two_write_queues: 0
+2026/06/04-07:45:49.505397 42             Options.manual_wal_flush: 0
+2026/06/04-07:45:49.505397 42             Options.atomic_flush: 0
+2026/06/04-07:45:49.505398 42             Options.avoid_unnecessary_blocking_io: 0
+2026/06/04-07:45:49.505399 42                 Options.persist_stats_to_disk: 0
+2026/06/04-07:45:49.505400 42                 Options.write_dbid_to_manifest: 0
+2026/06/04-07:45:49.505400 42                 Options.log_readahead_size: 0
+2026/06/04-07:45:49.505401 42                 Options.file_checksum_gen_factory: Unknown
+2026/06/04-07:45:49.505402 42                 Options.best_efforts_recovery: 0
+2026/06/04-07:45:49.505403 42                Options.max_bgerror_resume_count: 2147483647
+2026/06/04-07:45:49.505404 42            Options.bgerror_resume_retry_interval: 1000000
+2026/06/04-07:45:49.505405 42             Options.allow_data_in_errors: 0
+2026/06/04-07:45:49.505406 42             Options.db_host_id: __hostname__
+2026/06/04-07:45:49.505409 42             Options.max_background_jobs: 2
+2026/06/04-07:45:49.505410 42             Options.max_background_compactions: -1
+2026/06/04-07:45:49.505411 42             Options.max_subcompactions: 1
+2026/06/04-07:45:49.505412 42             Options.avoid_flush_during_shutdown: 0
+2026/06/04-07:45:49.505413 42           Options.writable_file_max_buffer_size: 1048576
+2026/06/04-07:45:49.505414 42             Options.delayed_write_rate : 16777216
+2026/06/04-07:45:49.505415 42             Options.max_total_wal_size: 0
+2026/06/04-07:45:49.505415 42             Options.delete_obsolete_files_period_micros: 21600000000
+2026/06/04-07:45:49.505416 42                   Options.stats_dump_period_sec: 600
+2026/06/04-07:45:49.505417 42                 Options.stats_persist_period_sec: 600
+2026/06/04-07:45:49.505418 42                 Options.stats_history_buffer_size: 1048576
+2026/06/04-07:45:49.505419 42                          Options.max_open_files: -1
+2026/06/04-07:45:49.505419 42                          Options.bytes_per_sync: 0
+2026/06/04-07:45:49.505420 42                      Options.wal_bytes_per_sync: 0
+2026/06/04-07:45:49.505421 42                   Options.strict_bytes_per_sync: 0
+2026/06/04-07:45:49.505422 42       Options.compaction_readahead_size: 0
+2026/06/04-07:45:49.505423 42                  Options.max_background_flushes: 1
+2026/06/04-07:45:49.505424 42 Compression algorithms supported:
+2026/06/04-07:45:49.505425 42 	kZSTDNotFinalCompression supported: 1
+2026/06/04-07:45:49.505427 42 	kZSTD supported: 1
+2026/06/04-07:45:49.505428 42 	kXpressCompression supported: 0
+2026/06/04-07:45:49.505429 42 	kLZ4HCCompression supported: 0
+2026/06/04-07:45:49.505430 42 	kLZ4Compression supported: 0
+2026/06/04-07:45:49.505431 42 	kBZip2Compression supported: 0
+2026/06/04-07:45:49.505432 42 	kZlibCompression supported: 0
+2026/06/04-07:45:49.505433 42 	kSnappyCompression supported: 0
+2026/06/04-07:45:49.505439 42 Fast CRC32 supported: Not supported on x86
+2026/06/04-07:45:49.535432 42 [db/version_set.cc:4888] Recovering from manifest file: /var/lib/milvus/rdb_data_meta_kv/MANIFEST-000241
+2026/06/04-07:45:49.538969 42 [db/column_family.cc:605] --------------- Options for column family [default]:
+2026/06/04-07:45:49.538981 42               Options.comparator: leveldb.BytewiseComparator
+2026/06/04-07:45:49.538982 42           Options.merge_operator: None
+2026/06/04-07:45:49.538983 42        Options.compaction_filter: None
+2026/06/04-07:45:49.538984 42        Options.compaction_filter_factory: None
+2026/06/04-07:45:49.538985 42  Options.sst_partitioner_factory: None
+2026/06/04-07:45:49.538987 42         Options.memtable_factory: SkipListFactory
+2026/06/04-07:45:49.538988 42            Options.table_factory: BlockBasedTable
+2026/06/04-07:45:49.539049 42            table_factory options:   flush_block_policy_factory: FlushBlockBySizePolicyFactory (0x7423cb2000e0)
+  cache_index_and_filter_blocks: 0
+  cache_index_and_filter_blocks_with_high_priority: 1
+  pin_l0_filter_and_index_blocks_in_cache: 0
+  pin_top_level_index_and_filter: 1
+  index_type: 0
+  data_block_index_type: 0
+  index_shortening: 1
+  data_block_hash_table_util_ratio: 0.750000
+  hash_index_allow_collision: 1
+  checksum: 1
+  no_block_cache: 0
+  block_cache: 0x7423cb2a0010
+  block_cache_name: LRUCache
+  block_cache_options:
+    capacity : 2010005422
+    num_shard_bits : 6
+    strict_capacity_limit : 0
+    memory_allocator : None
+    high_pri_pool_ratio: 0.500
+  block_cache_compressed: (nil)
+  persistent_cache: (nil)
+  block_size: 65536
+  block_size_deviation: 10
+  block_restart_interval: 16
+  index_block_restart_interval: 1
+  metadata_block_size: 4096
+  partition_filters: 0
+  use_delta_encoding: 1
+  filter_policy: nullptr
+  whole_key_filtering: 1
+  verify_compression: 0
+  read_amp_bytes_per_bit: 0
+  format_version: 5
+  enable_index_compression: 1
+  block_align: 0
+  max_auto_readahead_size: 262144
+  prepopulate_block_cache: 0
+2026/06/04-07:45:49.539052 42        Options.write_buffer_size: 67108864
+2026/06/04-07:45:49.539053 42  Options.max_write_buffer_number: 2
+2026/06/04-07:45:49.539055 42        Options.compression[0]: NoCompression
+2026/06/04-07:45:49.539057 42        Options.compression[1]: NoCompression
+2026/06/04-07:45:49.539058 42        Options.compression[2]: ZSTD
+2026/06/04-07:45:49.539059 42        Options.compression[3]: ZSTD
+2026/06/04-07:45:49.539060 42        Options.compression[4]: ZSTD
+2026/06/04-07:45:49.539060 42                  Options.bottommost_compression: Disabled
+2026/06/04-07:45:49.539061 42       Options.prefix_extractor: nullptr
+2026/06/04-07:45:49.539062 42   Options.memtable_insert_with_hint_prefix_extractor: nullptr
+2026/06/04-07:45:49.539063 42             Options.num_levels: 5
+2026/06/04-07:45:49.539064 42        Options.min_write_buffer_number_to_merge: 1
+2026/06/04-07:45:49.539065 42     Options.max_write_buffer_number_to_maintain: 0
+2026/06/04-07:45:49.539065 42     Options.max_write_buffer_size_to_maintain: 0
+2026/06/04-07:45:49.539066 42            Options.bottommost_compression_opts.window_bits: -14
+2026/06/04-07:45:49.539067 42                  Options.bottommost_compression_opts.level: 32767
+2026/06/04-07:45:49.539068 42               Options.bottommost_compression_opts.strategy: 0
+2026/06/04-07:45:49.539069 42         Options.bottommost_compression_opts.max_dict_bytes: 0
+2026/06/04-07:45:49.539070 42         Options.bottommost_compression_opts.zstd_max_train_bytes: 0
+2026/06/04-07:45:49.539071 42         Options.bottommost_compression_opts.parallel_threads: 1
+2026/06/04-07:45:49.539071 42                  Options.bottommost_compression_opts.enabled: false
+2026/06/04-07:45:49.539072 42         Options.bottommost_compression_opts.max_dict_buffer_bytes: 0
+2026/06/04-07:45:49.539073 42            Options.compression_opts.window_bits: -14
+2026/06/04-07:45:49.539074 42                  Options.compression_opts.level: 32767
+2026/06/04-07:45:49.539075 42               Options.compression_opts.strategy: 0
+2026/06/04-07:45:49.539076 42         Options.compression_opts.max_dict_bytes: 0
+2026/06/04-07:45:49.539077 42         Options.compression_opts.zstd_max_train_bytes: 0
+2026/06/04-07:45:49.539544 42         Options.compression_opts.parallel_threads: 1
+2026/06/04-07:45:49.539546 42                  Options.compression_opts.enabled: false
+2026/06/04-07:45:49.539548 42         Options.compression_opts.max_dict_buffer_bytes: 0
+2026/06/04-07:45:49.539549 42      Options.level0_file_num_compaction_trigger: 4
+2026/06/04-07:45:49.539550 42          Options.level0_slowdown_writes_trigger: 20
+2026/06/04-07:45:49.539551 42              Options.level0_stop_writes_trigger: 36
+2026/06/04-07:45:49.539552 42                   Options.target_file_size_base: 67108864
+2026/06/04-07:45:49.539553 42             Options.target_file_size_multiplier: 2
+2026/06/04-07:45:49.539554 42                Options.max_bytes_for_level_base: 268435456
+2026/06/04-07:45:49.539555 42 Options.level_compaction_dynamic_level_bytes: 0
+2026/06/04-07:45:49.539556 42          Options.max_bytes_for_level_multiplier: 10.000000
+2026/06/04-07:45:49.539558 42 Options.max_bytes_for_level_multiplier_addtl[0]: 1
+2026/06/04-07:45:49.539559 42 Options.max_bytes_for_level_multiplier_addtl[1]: 1
+2026/06/04-07:45:49.539560 42 Options.max_bytes_for_level_multiplier_addtl[2]: 1
+2026/06/04-07:45:49.539561 42 Options.max_bytes_for_level_multiplier_addtl[3]: 1
+2026/06/04-07:45:49.539562 42 Options.max_bytes_for_level_multiplier_addtl[4]: 1
+2026/06/04-07:45:49.539563 42 Options.max_bytes_for_level_multiplier_addtl[5]: 1
+2026/06/04-07:45:49.539563 42 Options.max_bytes_for_level_multiplier_addtl[6]: 1
+2026/06/04-07:45:49.539564 42       Options.max_sequential_skip_in_iterations: 8
+2026/06/04-07:45:49.539565 42                    Options.max_compaction_bytes: 1677721600
+2026/06/04-07:45:49.539566 42                        Options.arena_block_size: 1048576
+2026/06/04-07:45:49.539567 42   Options.soft_pending_compaction_bytes_limit: 68719476736
+2026/06/04-07:45:49.539568 42   Options.hard_pending_compaction_bytes_limit: 274877906944
+2026/06/04-07:45:49.539569 42       Options.rate_limit_delay_max_milliseconds: 100
+2026/06/04-07:45:49.539570 42                Options.disable_auto_compactions: 0
+2026/06/04-07:45:49.539572 42                        Options.compaction_style: kCompactionStyleLevel
+2026/06/04-07:45:49.539574 42                          Options.compaction_pri: kMinOverlappingRatio
+2026/06/04-07:45:49.539574 42 Options.compaction_options_universal.size_ratio: 1
+2026/06/04-07:45:49.539575 42 Options.compaction_options_universal.min_merge_width: 2
+2026/06/04-07:45:49.539576 42 Options.compaction_options_universal.max_merge_width: 4294967295
+2026/06/04-07:45:49.539577 42 Options.compaction_options_universal.max_size_amplification_percent: 200
+2026/06/04-07:45:49.539578 42 Options.compaction_options_universal.compression_size_percent: -1
+2026/06/04-07:45:49.539579 42 Options.compaction_options_universal.stop_style: kCompactionStopStyleTotalSize
+2026/06/04-07:45:49.539580 42 Options.compaction_options_fifo.max_table_files_size: 1073741824
+2026/06/04-07:45:49.539580 42 Options.compaction_options_fifo.allow_compaction: 0
+2026/06/04-07:45:49.539587 42                   Options.table_properties_collectors: 
+2026/06/04-07:45:49.539588 42                   Options.inplace_update_support: 0
+2026/06/04-07:45:49.539589 42                 Options.inplace_update_num_locks: 10000
+2026/06/04-07:45:49.539590 42               Options.memtable_prefix_bloom_size_ratio: 0.000000
+2026/06/04-07:45:49.539591 42               Options.memtable_whole_key_filtering: 0
+2026/06/04-07:45:49.539592 42   Options.memtable_huge_page_size: 0
+2026/06/04-07:45:49.539593 42                           Options.bloom_locality: 0
+2026/06/04-07:45:49.539594 42                    Options.max_successive_merges: 0
+2026/06/04-07:45:49.539595 42                Options.optimize_filters_for_hits: 0
+2026/06/04-07:45:49.539596 42                Options.paranoid_file_checks: 0
+2026/06/04-07:45:49.539596 42                Options.force_consistency_checks: 1
+2026/06/04-07:45:49.539597 42                Options.report_bg_io_stats: 0
+2026/06/04-07:45:49.539598 42                               Options.ttl: 2592000
+2026/06/04-07:45:49.540017 42          Options.periodic_compaction_seconds: 0
+2026/06/04-07:45:49.540021 42                       Options.enable_blob_files: false
+2026/06/04-07:45:49.540023 42                           Options.min_blob_size: 0
+2026/06/04-07:45:49.540024 42                          Options.blob_file_size: 268435456
+2026/06/04-07:45:49.540026 42                   Options.blob_compression_type: NoCompression
+2026/06/04-07:45:49.540027 42          Options.enable_blob_garbage_collection: false
+2026/06/04-07:45:49.540028 42      Options.blob_garbage_collection_age_cutoff: 0.250000
+2026/06/04-07:45:49.540030 42 Options.blob_garbage_collection_force_threshold: 1.000000
+2026/06/04-07:45:49.540031 42          Options.blob_compaction_readahead_size: 0
+2026/06/04-07:45:49.566990 42 [db/version_set.cc:4928] Recovered from manifest file:/var/lib/milvus/rdb_data_meta_kv/MANIFEST-000241 succeeded,manifest_file_number is 241, next_file_number is 248, last_sequence is 7724245, log_number is 245,prev_log_number is 0,max_column_family is 0,min_log_number_to_keep is 245
+2026/06/04-07:45:49.567005 42 [db/version_set.cc:4943] Column family [default] (ID 0), log number is 245
+2026/06/04-07:45:49.590955 42 [db/version_set.cc:4409] Creating manifest 249
+2026/06/04-07:45:49.612478 42 EVENT_LOG_v1 {"time_micros": 1780559149612447, "job": 1, "event": "recovery_started", "wal_files": [245]}
+2026/06/04-07:45:49.612489 42 [db/db_impl/db_impl_open.cc:888] Recovering log #245 mode 2
+2026/06/04-07:45:51.978380 42 EVENT_LOG_v1 {"time_micros": 1780559151978310, "cf_name": "default", "job": 1, "event": "table_file_creation", "file_number": 250, "file_size": 1178, "file_checksum": "", "file_checksum_func_name": "Unknown", "table_properties": {"data_size": 207, "index_size": 53, "index_partitions": 0, "top_level_index_size": 0, "index_key_is_user_key": 1, "index_value_is_delta_encoded": 1, "filter_size": 0, "raw_key_size": 344, "raw_average_key_size": 43, "raw_value_size": 64, "raw_average_value_size": 8, "num_data_blocks": 1, "num_entries": 8, "num_filter_entries": 0, "num_deletions": 0, "num_merge_operands": 0, "num_range_deletions": 0, "format_version": 0, "fixed_key_len": 0, "filter_policy": "", "column_family_name": "default", "column_family_id": 0, "comparator": "leveldb.BytewiseComparator", "merge_operator": "nullptr", "prefix_extractor_name": "nullptr", "property_collectors": "[]", "compression": "NoCompression", "compression_options": "window_bits=-14; level=32767; strategy=0; max_dict_bytes=0; zstd_max_train_bytes=0; enabled=0; max_dict_buffer_bytes=0; ", "creation_time": 1780559151, "oldest_key_time": 0, "file_creation_time": 0, "slow_compression_estimated_data_size": 0, "fast_compression_estimated_data_size": 0, "db_id": "8e24ac85-3bbd-4082-9954-206324f035f2", "db_session_id": "JDFLG2TW03PPIZGR9T7D", "orig_file_number": 250}}
+2026/06/04-07:45:51.980598 42 [db/version_set.cc:4409] Creating manifest 251
+2026/06/04-07:45:52.012210 42 EVENT_LOG_v1 {"time_micros": 1780559152012198, "job": 1, "event": "recovery_finished"}
+2026/06/04-07:45:52.076261 42 [file/delete_scheduler.cc:73] Deleted file /var/lib/milvus/rdb_data_meta_kv/000245.log immediately, rate_bytes_per_sec 0, total_trash_size 0 max_trash_db_ratio 0.250000
+2026/06/04-07:45:52.076883 42 [db/db_impl/db_impl_open.cc:1820] SstFileManager instance 0x7423c6e80000
+2026/06/04-07:45:52.079520 42 DB pointer 0x7423c7a20000
+2026/06/04-07:45:52.080358 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-07:45:52.080380 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 2.5 total, 2.5 interval
+Cumulative writes: 0 writes, 0 keys, 0 commit groups, 0.0 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 0 writes, 0 syncs, 0.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 0 writes, 0 keys, 0 commit groups, 0.0 writes per commit group, ingest: 0.00 MB, 0.00 MB/s
+Interval WAL: 0 writes, 0 syncs, 0.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 2.5 total, 2.5 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 1 last_copies: 0 last_secs: 9.1e-05 secs_since: 0
+Block cache entry stats(count,size,portion): Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-07:55:52.081255 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-07:55:52.081928 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 602.5 total, 600.0 interval
+Cumulative writes: 22K writes, 22K keys, 8563 commit groups, 2.7 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 22K writes, 0 syncs, 22868.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 22K writes, 22K keys, 8563 commit groups, 2.7 writes per commit group, ingest: 1.10 MB, 0.00 MB/s
+Interval WAL: 22K writes, 0 syncs, 22868.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 602.5 total, 600.0 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 2 last_copies: 0 last_secs: 0.000328 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-08:05:52.083073 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-08:05:52.088632 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 1202.5 total, 600.0 interval
+Cumulative writes: 46K writes, 46K keys, 17K commit groups, 2.7 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 46K writes, 0 syncs, 46868.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 24K writes, 24K keys, 9012 commit groups, 2.7 writes per commit group, ingest: 1.16 MB, 0.00 MB/s
+Interval WAL: 24K writes, 0 syncs, 24000.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 1202.5 total, 600.0 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 3 last_copies: 0 last_secs: 0.000453 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-08:15:52.089045 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-08:15:52.089512 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 1802.6 total, 600.0 interval
+Cumulative writes: 70K writes, 70K keys, 26K commit groups, 2.7 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 70K writes, 0 syncs, 70876.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 24K writes, 24K keys, 9039 commit groups, 2.7 writes per commit group, ingest: 1.16 MB, 0.00 MB/s
+Interval WAL: 24K writes, 0 syncs, 24008.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 1802.6 total, 600.0 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 4 last_copies: 0 last_secs: 0.000124 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-09:25:54.996889 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-09:25:54.996902 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 6005.5 total, 4202.9 interval
+Cumulative writes: 80K writes, 80K keys, 30K commit groups, 2.7 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 80K writes, 0 syncs, 80321.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 9448 writes, 9448 keys, 3542 commit groups, 2.7 writes per commit group, ingest: 0.46 MB, 0.00 MB/s
+Interval WAL: 9445 writes, 0 syncs, 9445.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 6005.5 total, 4202.9 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 5 last_copies: 0 last_secs: 0.000159 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-09:35:54.997254 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-09:35:54.997674 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 6605.5 total, 600.0 interval
+Cumulative writes: 104K writes, 104K keys, 39K commit groups, 2.7 writes per commit group, ingest: 0.00 GB, 0.00 MB/s
+Cumulative WAL: 104K writes, 0 syncs, 104236.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 23K writes, 23K keys, 8935 commit groups, 2.7 writes per commit group, ingest: 1.15 MB, 0.00 MB/s
+Interval WAL: 23K writes, 0 syncs, 23915.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 6605.5 total, 600.0 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 6 last_copies: 0 last_secs: 0.000105 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **
+2026/06/04-09:45:54.998032 62 [db/db_impl/db_impl.cc:1013] ------- DUMPING STATS -------
+2026/06/04-09:45:55.011923 62 [db/db_impl/db_impl.cc:1015] 
+** DB Stats **
+Uptime(secs): 7205.5 total, 600.0 interval
+Cumulative writes: 128K writes, 128K keys, 48K commit groups, 2.7 writes per commit group, ingest: 0.01 GB, 0.00 MB/s
+Cumulative WAL: 128K writes, 0 syncs, 128231.00 writes per sync, written: 0.01 GB, 0.00 MB/s
+Cumulative stall: 00:00:0.000 H:M:S, 0.0 percent
+Interval writes: 24K writes, 24K keys, 9024 commit groups, 2.7 writes per commit group, ingest: 1.16 MB, 0.00 MB/s
+Interval WAL: 23K writes, 0 syncs, 23995.00 writes per sync, written: 0.00 GB, 0.00 MB/s
+Interval stall: 00:00:0.000 H:M:S, 0.0 percent
+
+** Compaction Stats [default] **
+Level    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  L0      3/0    3.52 KB   0.8      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+  L1      1/0    1.80 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+ Sum      4/0    5.33 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   1.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+ Int      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.00              0.00         0    0.000       0      0       0.0       0.0
+
+** Compaction Stats [default] **
+Priority    Files   Size     Score Read(GB)  Rn(GB) Rnp1(GB) Write(GB) Wnew(GB) Moved(GB) W-Amp Rd(MB/s) Wr(MB/s) Comp(sec) CompMergeCPU(sec) Comp(cnt) Avg(sec) KeyIn KeyDrop Rblob(GB) Wblob(GB)
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+User      0/0    0.00 KB   0.0      0.0     0.0      0.0       0.0      0.0       0.0   0.0      0.0      0.0      0.10              0.00         1    0.095       0      0       0.0       0.0
+
+Blob file count: 0, total size: 0.0 GB
+
+Uptime(secs): 7205.5 total, 600.0 interval
+Flush(GB): cumulative 0.000, interval 0.000
+AddFile(GB): cumulative 0.000, interval 0.000
+AddFile(Total Files): cumulative 0, interval 0
+AddFile(L0 Files): cumulative 0, interval 0
+AddFile(Keys): cumulative 0, interval 0
+Cumulative compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.1 seconds
+Interval compaction: 0.00 GB write, 0.00 MB/s write, 0.00 GB read, 0.00 MB/s read, 0.0 seconds
+Stalls(count): 0 level0_slowdown, 0 level0_slowdown_with_compaction, 0 level0_numfiles, 0 level0_numfiles_with_compaction, 0 stop for pending_compaction_bytes, 0 slowdown for pending_compaction_bytes, 0 memtable_compaction, 0 memtable_slowdown, interval 0 total count
+Block cache LRUCache@0x7423cb2a0010#8 capacity: 1.87 GB collections: 7 last_copies: 0 last_secs: 7.1e-05 secs_since: 0
+Block cache entry stats(count,size,portion): DataBlock(16,722.97 KB,0.0368317%) Misc(1,0.00 KB,0%)
+
+** File Read Latency Histogram By Level [default] **

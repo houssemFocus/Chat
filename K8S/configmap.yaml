@@ -1,9 +1,9 @@
-# ChatApp ConfigMap - Environment Configuration
+# chatabtdev ConfigMap - Environment Configuration
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: chatapp-config
-  namespace: chatapp
+  name: chatabtdev-config
+  namespace: chatabtdev
 data:
   # Inference Backend
   INFERENCE_BACKEND: "LLMVerse"
@@ -48,15 +48,13 @@ data:
   # Oracle Database Configuration (Company Environment - External Oracle)
   # Connects directly to company Oracle DB
   # =====================================================================
-  CHATAPP_ORACLE_DB_HOST: "DBDEPT-scan.bank-sud.tn"
-  CHATAPP_ORACLE_DB_PORT: "1521"
-  CHATAPP_ORACLE_DB_NAME: "DEPTABT"
-  CHATAPP_ORACLE_DB_USER: "CHATABT"
+  chatabtdev_ORACLE_DB_HOST: "DBDEPT-scan.bank-sud.tn"
+  chatabtdev_ORACLE_DB_PORT: "1521"
+  chatabtdev_ORACLE_DB_NAME: "DEPTABT"
+  chatabtdev_ORACLE_DB_USER: "CHATABT"
   
-  # Qdrant Configuration
-  QDRANT_HOST: "qdrant-service"
-  QDRANT_PORT: "6333"
-  QDRANT_GRPC_PORT: "6334"
+  # Milvus Configuration
+  chatabtdev_MILVUS_URI: "http://milvus-service:19530"
   
   # RAG Configuration
   RAG_SIZE_THRESHOLD: "2000"

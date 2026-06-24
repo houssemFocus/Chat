@@ -46,6 +46,53 @@ export interface Conversation {
   isPendingSave?: boolean; // If true, conversation is new and shouldn't show in sidebar until first AI response
 }
 
+// RAG Juridique — LightRAG + Neo4j + Milvus app types
+export type RagQueryMode = 'hybrid' | 'local' | 'global' | 'naive';
+
+export interface RagJuridiqueMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+  isStreaming?: boolean;
+  queryMode?: RagQueryMode;
+  thinking?: string;
+  statusSteps?: string[];
+  keywords?: Record<string, string[]> | null;
+}
+
+export interface RagJuridiqueStatus {
+  neo4j_connected: boolean;
+  ollama_available: boolean;
+  llm_binding: string;
+  llm_model: string;
+  embedding_model: string;
+  files_count: number;
+  preprocessing_status: string;
+}
+
+export interface RagJuridiqueFile {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  uploaded_at: string;
+  status: 'uploaded' | 'processed';
+}
+
+export interface RagPreprocessingStatus {
+  status: 'idle' | 'processing' | 'complete' | 'error';
+  progress: number;
+  message: string;
+  files_processed: number;
+  total_files: number;
+  logs: string[];
+}
+
+// Global app view type — extended to include RAG Juridique views
+export type AppView = 'chat' | 'fileManager' | 'miniVerseEditor' | 'ragJuridique' | 'ragJuridiqueAdmin';
+
+
 export interface Settings {
   apiKey: string;
   baseUrl: string;

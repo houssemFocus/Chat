@@ -1,20 +1,20 @@
 # Nginx ConfigMap - DEPRECATED
 # This ConfigMap is no longer used.
-# The nginx configuration is now baked into the chatapp-nginx Docker image.
+# The nginx configuration is now baked into the chatabtdev-nginx Docker image.
 # This file is kept for reference only.
 #
 # See: k8sFinal/nginx/Dockerfile and k8sFinal/nginx/nginx.conf
 #
 # To update nginx config in K8s:
 # 1. Edit k8sFinal/nginx/nginx.conf
-# 2. Rebuild: docker build -t chatapp-nginx:latest ./k8sFinal/nginx
+# 2. Rebuild: docker build -t chatabtdev-nginx:latest ./k8sFinal/nginx
 # 3. Push to registry (if using ACR)
-# 4. Restart pods: kubectl rollout restart deployment nginx -n chatapp
+# 4. Restart pods: kubectl rollout restart deployment nginx -n chatabtdev
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: nginx-config
-  namespace: chatapp
+  namespace: chatabtdev
 data:
   nginx.conf: |
     # THIS IS A REFERENCE COPY - ACTUAL CONFIG IS IN k8sFinal/nginx/nginx.conf

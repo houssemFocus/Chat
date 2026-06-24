@@ -12,7 +12,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
 
 export const ChatContainer: React.FC = () => {
-  const { currentConversation, addMessages, updateMessageById, saveCompletedMessage, settings } = useChat();
+  const { currentConversation, addMessages, updateMessageById, saveCompletedMessage, settings, createNewConversation } = useChat();
   const { success, error } = useNotification();
   const { } = useAuth();
   const { t } = useTranslation();
@@ -670,7 +670,13 @@ END OF FILE ${index + 1}: ${file.filename}
       <div className="chat-container">
         <div className="empty-chat">
           <h2 dir="auto">{t.welcomeToChat}</h2>
-          <p>{t.startNewConversation}</p>
+          <button 
+            className="new-chat-button empty-state-button" 
+            onClick={createNewConversation}
+            style={{ padding: '0.75rem 1.5rem', marginTop: '1rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+          >
+            {t.startNewConversation}
+          </button>
         </div>
       </div>
     );

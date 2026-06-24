@@ -1,0 +1,15 @@
+# MinIO Persistent Volume Claim for Milvus Object Storage
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: milvus-minio-pvc
+  namespace: ragbct
+  labels:
+    app: milvus-minio
+spec:
+  storageClassName: ragbct-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi

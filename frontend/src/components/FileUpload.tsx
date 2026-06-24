@@ -7,6 +7,7 @@ import { useTranslation } from '../i18n';
 interface FileUploadProps {
   onFilesProcessed: (files: FileAttachment[]) => void;
   disabled?: boolean;
+  conversationId?: string;
 }
 
 export interface FileUploadRef {
@@ -15,7 +16,7 @@ export interface FileUploadRef {
   isUploading: () => boolean;
 }
 
-export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled }, ref) => {
+export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesProcessed, disabled, conversationId }, ref) => {
   const { settings } = useChat();
   const { t } = useTranslation();
   const [uploadedFiles, setUploadedFiles] = useState<FileAttachment[]>([]);
@@ -133,6 +134,9 @@ export const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({ onFilesP
           // Pass the current model for PDF image descriptions
           if (settings.model) {
             formData.append('model', settings.model);
+          }
+          if (conversationId) {
+            formData.append('conversation_id', conversationId);
           }
 
           const response = await fetch('/api/upload', {

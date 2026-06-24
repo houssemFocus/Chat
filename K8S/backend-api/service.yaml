@@ -1,0 +1,16 @@
+# Backend API Cluster Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  namespace: chatabtdev
+  labels:
+    app: backend-api
+spec:
+  ports:
+    - port: 15002
+      targetPort: 15002
+      name: http
+  selector:
+    app: backend-api
+  type: ClusterIP

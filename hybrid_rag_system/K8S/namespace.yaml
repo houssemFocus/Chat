@@ -1,0 +1,8 @@
+# RAGBCT Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ragbct
+  labels:
+    app: ragbct
+    environment: production

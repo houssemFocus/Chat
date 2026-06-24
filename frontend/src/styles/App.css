@@ -8104,3 +8104,643 @@ button.delete-button:hover,
     transform: translate(-50%, -50%) scale(1.1);
   }
 }
+
+/* ===========================================================================
+   RAG JURIDIQUE — Sidebar Apps Section
+   =========================================================================== */
+.sidebar-apps-section {
+  padding: 4px 8px 8px;
+  border-top: 1px solid var(--border-color);
+  margin-top: 4px;
+}
+
+.sidebar-apps-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 6px 4px 4px;
+}
+
+.sidebar-app-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  text-align: left;
+  margin-bottom: 2px;
+}
+
+.sidebar-app-item:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-app-item.active {
+  background: var(--accent-glow);
+  color: var(--accent-color);
+  font-weight: 500;
+}
+
+.sidebar-app-item.admin {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.sidebar-app-item.admin.active {
+  color: var(--accent-color);
+}
+
+.sidebar-app-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.sidebar-app-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===========================================================================
+   RAG JURIDIQUE — Chat Container
+   =========================================================================== */
+.rag-juridique-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-primary);
+  position: relative;
+}
+
+.rag-juridique-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  flex-shrink: 0;
+}
+
+.rag-juridique-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.rag-juridique-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #0d2137 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  flex-shrink: 0;
+}
+
+.rag-juridique-title h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.rag-juridique-subtitle {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin: 0;
+  font-family: 'Fira Code', 'Courier New', monospace;
+}
+
+.rag-juridique-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rag-clear-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rag-clear-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.rag-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.rag-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rag-status-badge.ok { background: rgba(16,185,129,.12); color: #10b981; border: 1px solid rgba(16,185,129,.25); }
+.rag-status-badge.err { background: rgba(239,68,68,.12); color: #ef4444; border: 1px solid rgba(239,68,68,.25); }
+.rag-status-badge.warn { background: rgba(245,158,11,.12); color: #f59e0b; border: 1px solid rgba(245,158,11,.25); }
+.rag-status-badge.neutral { background: var(--bg-tertiary); color: var(--text-secondary); border: 1px solid var(--border-color); }
+
+.rag-status-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.rag-status-refresh {
+  background: none; border: none; color: var(--text-tertiary); cursor: pointer;
+  padding: 2px; display: flex; align-items: center; transition: color .15s;
+}
+.rag-status-refresh:hover { color: var(--text-primary); }
+
+.rag-messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 0;
+}
+
+.rag-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 24px;
+  max-width: 100%;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rag-message.user { flex-direction: row-reverse; }
+
+.rag-message.user .rag-message-bubble {
+  background: var(--bg-message-user);
+  border-radius: 18px 18px 4px 18px;
+  max-width: 95%;
+}
+
+.rag-message.assistant .rag-message-bubble {
+  background: transparent;
+  max-width: 100%;
+  width: 100%;
+}
+
+.rag-assistant-avatar {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #0d2137 100%);
+  display: flex; align-items: center; justify-content: center;
+  color: #c9a96e; flex-shrink: 0; margin-top: 2px;
+}
+
+.rag-message-bubble { padding: 12px 16px; border-radius: 18px; box-sizing: border-box; }
+
+.rag-message-text {
+  font-size: 14px; line-height: 1.65; color: var(--text-primary);
+  white-space: pre-wrap; word-break: break-word; width: 100%;
+}
+
+.rag-cursor {
+  display: inline-block; width: 2px; height: 1em;
+  background: var(--accent-color); margin-left: 2px;
+  vertical-align: text-bottom; animation: rag-blink .8s infinite;
+}
+@keyframes rag-blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+.rag-typing-dots { display: flex; gap: 5px; padding: 4px 0; }
+.rag-typing-dots span {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: rag-dot-bounce 1.2s infinite ease-in-out;
+}
+.rag-typing-dots span:nth-child(1){animation-delay:0s}
+.rag-typing-dots span:nth-child(2){animation-delay:.2s}
+.rag-typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes rag-dot-bounce {
+  0%,80%,100%{transform:scale(.6);opacity:.3}
+  40%{transform:scale(1);opacity:1}
+}
+
+.rag-empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; height: 100%; padding: 40px 24px;
+  text-align: center; gap: 12px;
+}
+.rag-empty-icon { font-size: 52px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.2)); }
+.rag-empty-state h3 { font-size: 22px; font-weight: 700; color: var(--text-primary); margin: 0; }
+.rag-empty-state p { font-size: 14px; color: var(--text-secondary); margin: 0; max-width: 400px; }
+
+.rag-suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+
+.rag-suggestion-chip {
+  padding: 8px 16px; border: 1px solid var(--border-color); border-radius: 20px;
+  background: var(--bg-tertiary); color: var(--text-secondary);
+  font-size: 13px; cursor: pointer; transition: all .15s ease;
+}
+.rag-suggestion-chip:hover {
+  border-color: var(--accent-color); color: var(--accent-color); background: var(--accent-glow);
+}
+
+.rag-input-area { padding: 12px 24px 16px; flex-shrink: 0; border-top: 1px solid var(--border-color); }
+
+.rag-input-box {
+  display: flex; align-items: flex-end; gap: 10px;
+  background: var(--bg-tertiary); border: 1px solid var(--border-input);
+  border-radius: 16px; padding: 10px 10px 10px 16px; transition: border-color .15s;
+}
+.rag-input-box:focus-within { border-color: var(--accent-color); }
+
+.rag-textarea {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text-primary); font-size: 14px; line-height: 1.5;
+  resize: none; min-height: 22px; max-height: 160px; font-family: inherit;
+}
+.rag-textarea::placeholder { color: var(--text-tertiary); }
+
+.rag-input-actions { flex-shrink: 0; }
+
+.rag-send-btn, .rag-stop-btn {
+  width: 36px; height: 36px; border-radius: 10px; border: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all .15s ease;
+}
+.rag-send-btn { background: var(--accent-color); color: white; }
+.rag-send-btn:hover:not(:disabled) { background: var(--accent-hover); transform: scale(1.05); }
+.rag-send-btn:disabled { background: var(--border-color); cursor: not-allowed; opacity: .5; }
+.rag-stop-btn { background: #ef4444; color: white; }
+.rag-stop-btn:hover { background: #dc2626; }
+
+.rag-input-hint { font-size: 11px; color: var(--text-tertiary); margin-top: 6px; text-align: center; }
+
+.rag-mode-selector { position: relative; }
+.rag-mode-trigger {
+  display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+  background: var(--bg-tertiary); border: 1px solid var(--border-color);
+  border-radius: 8px; color: var(--text-primary); font-size: 13px;
+  cursor: pointer; transition: all .15s;
+}
+.rag-mode-trigger:hover { border-color: var(--accent-color); }
+.rag-mode-trigger .rotated { transform: rotate(180deg); }
+
+.rag-mode-dropdown {
+  position: absolute; top: calc(100% + 6px); right: 0; min-width: 220px;
+  background: var(--bg-tertiary); border: 1px solid var(--border-color);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  z-index: 200; overflow: hidden; animation: dropdownFadeIn .12s ease-out;
+}
+.rag-mode-option {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 2px; padding: 10px 14px; background: transparent; border: none;
+  cursor: pointer; transition: background .12s;
+}
+.rag-mode-option:hover { background: var(--bg-hover); }
+.rag-mode-option.active { background: var(--accent-glow); }
+.rag-mode-label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.rag-mode-desc { font-size: 11px; color: var(--text-tertiary); }
+
+/* ===========================================================================
+   RAG JURIDIQUE ADMIN
+   =========================================================================== */
+.rag-admin-container {
+  flex: 1; display: flex; flex-direction: column;
+  overflow: hidden; background: var(--bg-primary); position: relative;
+}
+
+.rag-admin-toast {
+  position: absolute; top: 16px; right: 16px; z-index: 1000;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; border-radius: 10px; font-size: 14px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.3); animation: slideInRight .25s ease-out;
+  max-width: 400px;
+}
+.rag-admin-toast.ok { background: rgba(16,185,129,.15); border: 1px solid rgba(16,185,129,.4); color: #10b981; }
+.rag-admin-toast.err { background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.4); color: #ef4444; }
+.rag-admin-toast button { background: none; border: none; cursor: pointer; color: inherit; margin-left: auto; flex-shrink: 0; padding: 0; display: flex; align-items: center; }
+
+@keyframes slideInRight { from{transform:translateX(20px);opacity:0} to{transform:translateX(0);opacity:1} }
+
+.rag-admin-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 24px; border-bottom: 1px solid var(--border-color); flex-shrink: 0;
+}
+.rag-admin-title { display: flex; align-items: center; gap: 16px; }
+.rag-admin-icon { font-size: 28px; }
+.rag-admin-title h2 { font-size: 18px; font-weight: 700; color: var(--text-primary); margin: 0; }
+.rag-admin-title p { font-size: 12px; color: var(--text-tertiary); margin: 0; }
+
+.rag-admin-refresh-btn {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  border: 1px solid var(--border-color); border-radius: 8px;
+  background: transparent; color: var(--text-secondary); font-size: 13px;
+  cursor: pointer; transition: all .15s;
+}
+.rag-admin-refresh-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.rag-admin-body { flex: 1; overflow: hidden; display: flex; }
+
+.rag-admin-sidebar {
+  width: 280px; flex-shrink: 0; border-right: 1px solid var(--border-color);
+  background: var(--bg-secondary); display: flex; flex-direction: column;
+  gap: 16px; padding: 20px 16px; overflow-y: auto;
+}
+
+.rag-admin-main {
+  flex: 1; display: flex; flex-direction: column;
+  overflow: hidden; padding: 20px; gap: 16px;
+}
+
+.rag-admin-system-status {
+  background: var(--bg-tertiary); border: 1px solid var(--border-color);
+  border-radius: 12px; padding: 16px;
+}
+.rag-admin-system-status h3 {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+  font-weight: 600; color: var(--text-secondary); margin: 0 0 12px;
+}
+.rag-admin-status-grid { display: flex; flex-direction: column; gap: 8px; }
+.rag-admin-status-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 8px; font-size: 13px;
+}
+.rag-admin-status-item.ok { background: rgba(16,185,129,.1); color: #10b981; }
+.rag-admin-status-item.err { background: rgba(239,68,68,.1); color: #ef4444; }
+.rag-admin-status-item.neutral { background: var(--bg-hover); color: var(--text-secondary); }
+
+.rag-admin-ingestion-card {
+  background: var(--bg-tertiary); border: 1px solid var(--border-color);
+  border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+}
+.rag-admin-ingestion-card h3 {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+  font-weight: 600; color: var(--text-secondary); margin: 0;
+}
+.rag-admin-ingestion-desc { font-size: 12px; color: var(--text-tertiary); }
+
+.rag-admin-ingest-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 16px; border: none; border-radius: 10px;
+  background: var(--accent-color); color: white; font-size: 13px;
+  font-weight: 600; cursor: pointer; transition: all .15s; width: 100%;
+}
+.rag-admin-ingest-btn:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+.rag-admin-ingest-btn:disabled { cursor: not-allowed; opacity: .7; }
+.rag-admin-ingest-btn.done { background: rgba(16,185,129,.15); color: #10b981; border: 1px solid rgba(16,185,129,.3); }
+
+.rag-admin-prep-status { display: flex; flex-direction: column; gap: 6px; }
+.rag-admin-prep-msg { font-size: 12px; color: var(--text-tertiary); }
+.rag-admin-prep-complete { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #10b981; }
+.rag-admin-logs { background: var(--bg-secondary); border-radius: 6px; padding: 8px; max-height: 120px; overflow-y: auto; }
+.rag-admin-log-line { font-size: 11px; color: var(--text-tertiary); font-family: monospace; line-height: 1.6; }
+
+.rag-progress-wrap { width: 100%; height: 6px; background: var(--bg-secondary); border-radius: 3px; overflow: hidden; }
+.rag-progress-bar { height: 100%; border-radius: 3px; transition: width .5s ease; }
+.rag-progress-bar.running { background: linear-gradient(90deg, var(--accent-color), #f59e0b); }
+.rag-progress-bar.complete { background: #10b981; }
+.rag-progress-bar.error { background: #ef4444; }
+
+.rag-admin-dropzone {
+  border: 2px dashed var(--border-color); border-radius: 14px;
+  padding: 30px 20px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  cursor: pointer; transition: all .2s; color: var(--text-secondary);
+  background: var(--bg-secondary); flex-shrink: 0; text-align: center;
+}
+.rag-admin-dropzone:hover, .rag-admin-dropzone.active {
+  border-color: var(--accent-color); background: var(--accent-glow); color: var(--accent-color);
+}
+.rag-admin-dropzone.uploading { border-color: var(--accent-color); }
+.rag-admin-dropzone p { font-size: 14px; margin: 0; }
+.rag-admin-dropzone-hint { font-size: 12px; color: var(--text-tertiary); }
+
+.rag-admin-file-list {
+  flex: 1; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 14px;
+}
+.rag-admin-file-list-header { padding: 12px 16px; border-bottom: 1px solid var(--border-color); flex-shrink: 0; }
+.rag-admin-file-list-header h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0; }
+
+.rag-admin-loading { display: flex; align-items: center; gap: 8px; padding: 20px; font-size: 13px; color: var(--text-tertiary); }
+.rag-admin-loading.err { color: #ef4444; }
+
+.rag-admin-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 40px 20px; color: var(--text-tertiary); text-align: center;
+}
+.rag-admin-empty p { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin: 0; }
+.rag-admin-empty span { font-size: 13px; }
+
+.rag-admin-file-table { flex: 1; overflow-y: auto; }
+.rag-admin-file-table-header, .rag-admin-file-row {
+  display: grid;
+  grid-template-columns: 3fr 1fr 1.5fr 1fr 40px;
+  gap: 8px; padding: 10px 16px; align-items: center;
+  border-bottom: 1px solid var(--border-color);
+}
+.rag-admin-file-table-header {
+  font-size: 11px; font-weight: 600; color: var(--text-tertiary);
+  text-transform: uppercase; letter-spacing: .05em;
+  position: sticky; top: 0; background: var(--bg-secondary); padding: 8px 16px;
+}
+.rag-admin-file-row:hover { background: var(--bg-hover); }
+
+.rag-admin-file-name { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rag-admin-file-size, .rag-admin-file-date { font-size: 12px; color: var(--text-secondary); }
+
+.rag-admin-status-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500;
+}
+.rag-admin-status-chip.ok { background: rgba(16,185,129,.12); color: #10b981; border: 1px solid rgba(16,185,129,.25); }
+.rag-admin-status-chip.warn { background: rgba(245,158,11,.12); color: #f59e0b; border: 1px solid rgba(245,158,11,.25); }
+.rag-admin-status-chip.err { background: rgba(239,68,68,.12); color: #ef4444; border: 1px solid rgba(239,68,68,.25); }
+
+.rag-admin-delete-btn {
+  width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 6px; background: transparent;
+  color: var(--text-tertiary); cursor: pointer; transition: all .15s; opacity: 0;
+}
+.rag-admin-file-row:hover .rag-admin-delete-btn { opacity: 1; }
+.rag-admin-delete-btn:hover:not(:disabled) { background: rgba(239,68,68,.15); color: #ef4444; }
+.rag-admin-delete-btn:disabled { cursor: not-allowed; opacity: .3; }
+
+.rag-spin { animation: rag-rotate 1s linear infinite; }
+@keyframes rag-rotate { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+
+/* ===========================================================================
+   RAG JURIDIQUE — Status Panel (live step animation)
+   =========================================================================== */
+.rag-status-panel {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: linear-gradient(135deg, rgba(99,102,241,0.06) 0%, rgba(139,92,246,0.04) 100%);
+  backdrop-filter: blur(8px);
+  padding: 2px;
+}
+
+.rag-status-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+}
+
+.rag-status-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  animation: stepFadeIn 0.35s ease-out both;
+  transition: all 0.3s ease;
+}
+
+@keyframes stepFadeIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.rag-status-step.done {
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+
+.rag-status-step.active {
+  color: var(--text-primary);
+  background: rgba(99, 102, 241, 0.08);
+  opacity: 1;
+}
+
+.rag-status-step-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.rag-status-step-icon.success {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.rag-status-step-icon.spinning-pulse {
+  color: #818cf8;
+  background: rgba(99, 102, 241, 0.12);
+  animation: iconSpinPulse 2s ease-in-out infinite;
+}
+
+@keyframes iconSpinPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0px #818cf8); }
+  50% { transform: scale(1.15); filter: drop-shadow(0 0 6px #818cf8); }
+}
+
+.rag-status-step-text {
+  flex: 1;
+  letter-spacing: 0.01em;
+}
+
+.rag-status-step-loader {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.rag-status-step-loader span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #818cf8;
+  animation: loaderDot 1.2s infinite ease-in-out both;
+}
+.rag-status-step-loader span:nth-child(1) { animation-delay: 0s; }
+.rag-status-step-loader span:nth-child(2) { animation-delay: 0.15s; }
+.rag-status-step-loader span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes loaderDot {
+  0%, 80%, 100% { transform: scale(0.5); opacity: 0.3; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+
+
+/* ===========================================================================
+   RAG JURIDIQUE — ThinkingBlock streaming enhancements
+   =========================================================================== */
+.thinking-block.streaming {
+  border-color: rgba(99, 102, 241, 0.3);
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.12), 0 4px 16px rgba(99, 102, 241, 0.08);
+}
+
+.thinking-live-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: rgba(99, 102, 241, 0.18);
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  animation: livePulse 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.thinking-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: #818cf8;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  animation: thinkCursorBlink 0.8s steps(1) infinite;
+}
+
+@keyframes thinkCursorBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}

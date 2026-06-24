@@ -1,0 +1,121 @@
+services:
+  neo4j:
+    image: neo4j:latest
+    container_name: chatabt-neo4j-lightrag
+    ports:
+      - "7474:7474" # HTTP
+      - "7687:7687" # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/password
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+    volumes:
+      - ./backend/data/neo4j/data:/data
+      - ./backend/data/neo4j/logs:/logs
+      - ./backend/data/neo4j/import:/var/lib/neo4j/import
+      - ./backend/data/neo4j/plugins:/plugins
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "RETURN 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  etcd:
+    container_name: chatabt-milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.5
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ./backend/data/milvus/etcd:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls=http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  minio:
+    container_name: chatabt-milvus-minio
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "9001:9001"
+      - "9000:9000"
+    volumes:
+      - ./backend/data/milvus/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  standalone:
+    container_name: chatabt-milvus-standalone
+    image: milvusdb/milvus:v2.4.5
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes:
+      - ./backend/data/milvus/milvus:/var/lib/milvus
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  backend-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: chatabt-backend-api
+    ports:
+      - "15002:15002"
+    environment:
+      - NEO4J_URI=bolt://neo4j:7687
+      - MILVUS_URI=http://standalone:19530
+      - OLLAMA_HOST=https://172.21.29.2
+      - RERANK_BINDING_HOST=http://backend-rerank:15003/v1/rerank
+    volumes:
+      - ./backend/.env:/app/.env
+      - ./backend/data:/app/data
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      standalone:
+        condition: service_healthy
+    command: ["python", "-m", "uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "15002"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  backend-rerank:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: chatabt-backend-rerank
+    ports:
+      - "15003:15003"
+    volumes:
+      - ./backend/models:/app/models
+      - huggingface_cache:/root/.cache/huggingface
+    command: ["python", "src/rerank_server.py"]
+
+
+
+volumes:
+  huggingface_cache:

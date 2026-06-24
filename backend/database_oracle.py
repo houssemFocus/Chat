@@ -1409,15 +1409,15 @@ class ConversationDatabase:
     """Database operations for conversation management."""
 
     @staticmethod
-    def create_conversation(user_id: int, conversation_id: str, title: str) -> bool:
+    def create_conversation(user_id: int, conversation_id: str, title: str, model: str = None) -> bool:
         """Create a new conversation for a user."""
         try:
             with get_db_connection() as conn:
                 cursor = OracleDictCursorWrapper(conn.cursor())
                 cursor.execute('''
-                    INSERT INTO conversations (id, user_id, title)
-                    VALUES (%s, %s, %s)
-                ''', (conversation_id, user_id, title))
+                    INSERT INTO conversations (id, user_id, title, model)
+                    VALUES (%s, %s, %s, %s)
+                ''', (conversation_id, user_id, title, model))
                 return True
         except Exception as e:
             print(f"Error creating conversation: {e}")
@@ -1429,7 +1429,7 @@ class ConversationDatabase:
         with get_db_connection() as conn:
             cursor = OracleDictCursorWrapper(conn.cursor())
             cursor.execute('''
-                SELECT id, title, created_at, updated_at
+                SELECT id, title, model, created_at, updated_at
                 FROM conversations
                 WHERE user_id = %s
                 ORDER BY updated_at DESC
@@ -1502,7 +1502,7 @@ class ConversationDatabase:
                                f.file_type, f.mime_type, f.is_image, f.file_path, ma.attachment_data
                         FROM message_attachments ma
                         JOIN files f ON ma.file_id = f.id
-                        WHERE ma.message_id = %s
+                        WHERE TO_CHAR(ma.message_id) = %s
                     ''', (message['id'],))
 
                     attachments_raw = [dict(row) for row in cursor.fetchall()]
@@ -1947,6 +1947,10 @@ class RAGDatabase:
     def save_rag_document(doc_id: str, user_id: int, filename: str, content_length: int,
                           chunk_count: int, file_id: int = None, conversation_id: str = None) -> bool:
         """Save RAG document metadata to database."""
+        # Temporary conversations are not saved in the conversations table, so we must not use their ID as a foreign key
+        if conversation_id and conversation_id.startswith('temp_'):
+            conversation_id = None
+            
         try:
             with get_db_connection() as conn:
                 cursor = OracleDictCursorWrapper(conn.cursor())

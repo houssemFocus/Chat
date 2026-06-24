@@ -1,13 +1,13 @@
-# StorageClass for ChatApp
+# StorageClass for chatabtdev
 # This StorageClass is used by all PVs and PVCs in the application
 # Using manual provisioning (no-provisioner) with pre-created PVs
 
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-  name: chatapp-storage
+  name: chatabtdev-storage
   labels:
-    app: chatapp
+    app: chatabtdev
 provisioner: kubernetes.io/no-provisioner
 volumeBindingMode: Immediate
 reclaimPolicy: Retain

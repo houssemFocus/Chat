@@ -1,0 +1,69 @@
+# RAGBCT ConfigMap - System Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ragbct-config
+  namespace: ragbct
+data:
+  # ============================================
+  # Database & Vector Store Services
+  # ============================================
+  NEO4J_URI: "bolt://neo4j-service:7687"
+  NEO4J_USERNAME: "neo4j"
+  NEO4J_DATABASE: "neo4j"
+  
+  MILVUS_URI: "http://milvus-standalone-service:19530"
+
+  # ============================================
+  # LLM Engine & Ollama Configuration
+  # ============================================
+  LLM_BINDING: "ollama"
+  LLM_MODEL: "qwen3.5:35b"
+  VISION_MODEL: "qwen3-vl:4b"
+  
+  # Remote Inference Base URL (Preserving Enterprise Endpoint)
+  OLLAMA_HOST: "https://172.21.29.2"
+  OLLAMA_VERIFY_SSL: "false"
+  
+  OLLAMA_LLM_CONTEXT: "32768"
+  OLLAMA_MAX_NEW_TOKENS: "2048"
+  OLLAMA_EMBED_CONTEXT: "2048"
+
+  # ============================================
+  # Embedding Configuration
+  # ============================================
+  EMBEDDING_MODEL: "qwen3-embedding:0.6b"
+
+  # ============================================
+  # LightRAG Settings
+  # ============================================
+  CHUNK_TOKEN_SIZE: "1024"
+  CHUNK_OVERLAP_TOKEN_SIZE: "200"
+  MAX_EXTRACTION_TOKENS: "4096"
+  
+  EMBEDDING_WORKERS: "8"
+  LLM_WORKERS: "4"
+  EMBEDDING_TIMEOUT: "300"
+  LLM_TIMEOUT: "300"
+  
+  # Persistent mount path for hybrid RAG data
+  LIGHTRAG_WORK_DIR: "/app/data/lightrag_store"
+  INPUT_DIR: "/app/data/input"
+  DEBUG_MODE: "false"
+
+  # ============================================
+  # Neural Re-ranker Service
+  # ============================================
+  ENABLE_RERANK: "true"
+  RERANK_BINDING: "cohere"
+  RERANK_BINDING_HOST: "http://backend-rerank-service:15003/v1/rerank"
+  RERANK_MODEL: "Qwen/Qwen3-Reranker-0.6B"
+  
+  RETRIEVAL_TOP_K: "200"
+  RERANK_TOP_K: "25"
+
+  # ============================================
+  # Runtime Configuration
+  # ============================================
+  FLASK_ENV: "production"
+  PYTHONUNBUFFERED: "1"
