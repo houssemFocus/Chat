@@ -14,6 +14,32 @@ from contextlib import contextmanager
 import psycopg2
 from psycopg2 import pool
 from psycopg2.extras import RealDictCursor
+import base64
+from file_encryption import encrypt_file_content, decrypt_file_content, is_file_encrypted
+
+def encrypt_db_text(text: Optional[str]) -> Optional[str]:
+    """Encrypt a text string using AES-256-GCM and encode to base64 for DB storage."""
+    if not text:
+        return text
+    try:
+        encrypted_bytes = encrypt_file_content(text.encode('utf-8'))
+        return base64.b64encode(encrypted_bytes).decode('utf-8')
+    except Exception as e:
+        print(f"[DB_Encryption] Failed to encrypt text: {e}")
+        return text
+
+def decrypt_db_text(encrypted_text: Optional[str]) -> Optional[str]:
+    """Decrypt a base64 encoded AES-256-GCM encrypted text string from DB, with fallback."""
+    if not encrypted_text:
+        return encrypted_text
+    try:
+        decoded_bytes = base64.b64decode(encrypted_text.encode('utf-8'), validate=True)
+        if is_file_encrypted(decoded_bytes):
+            decrypted_bytes = decrypt_file_content(decoded_bytes)
+            return decrypted_bytes.decode('utf-8')
+    except Exception:
+        pass
+    return encrypted_text
 
 # PostgreSQL Configuration
 DB_HOST = os.environ.get('CHATAPP_DB_HOST', 'localhost')
@@ -1170,7 +1196,7 @@ class ConversationDatabase:
                 cursor.execute('''
                     INSERT INTO conversations (id, user_id, title)
                     VALUES (%s, %s, %s)
-                ''', (conversation_id, user_id, title))
+                ''', (conversation_id, user_id, encrypt_db_text(title)))
                 return True
         except Exception as e:
             print(f"Error creating conversation: {e}")
@@ -1191,6 +1217,8 @@ class ConversationDatabase:
             conversations = []
             for row in rows:
                 conv = dict(row)
+                if conv.get('title'):
+                    conv['title'] = decrypt_db_text(conv['title'])
                 if conv.get('created_at'):
                     conv['createdAt'] = int(conv['created_at'].timestamp() * 1000)
                 if conv.get('updated_at'):
@@ -1213,6 +1241,8 @@ class ConversationDatabase:
             if not conv_row:
                 return None
             conversation = dict(conv_row)
+            if conversation.get('title'):
+                conversation['title'] = decrypt_db_text(conversation['title'])
             if conversation.get('created_at'):
                 conversation['createdAt'] = int(conversation['created_at'].timestamp() * 1000)
             if conversation.get('updated_at'):
@@ -1227,12 +1257,16 @@ class ConversationDatabase:
             messages = []
             for row in cursor.fetchall():
                 msg = dict(row)
+                if msg.get('content'):
+                    msg['content'] = decrypt_db_text(msg['content'])
+                if msg.get('thinking'):
+                    msg['thinking'] = decrypt_db_text(msg['thinking'])
                 if msg.get('timestamp'):
                     msg['timestamp'] = int(msg['timestamp'].timestamp() * 1000)
                 # Convert display_content to displayContent for frontend
                 display_content = msg.pop('display_content', None)
                 if display_content is not None:
-                    msg['displayContent'] = display_content
+                    msg['displayContent'] = decrypt_db_text(display_content)
                 messages.append(msg)
 
             # Get attachments for each message
@@ -1324,7 +1358,7 @@ class ConversationDatabase:
                     cursor.execute('''
                         UPDATE conversations SET title = %s, updated_at = CURRENT_TIMESTAMP
                         WHERE id = %s AND user_id = %s
-                    ''', (title, conversation_id, user_id))
+                    ''', (encrypt_db_text(title), conversation_id, user_id))
                 else:
                     cursor.execute('''
                         UPDATE conversations SET updated_at = CURRENT_TIMESTAMP
@@ -1357,6 +1391,9 @@ class ConversationDatabase:
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
+                encrypted_content = encrypt_db_text(content)
+                encrypted_display = encrypt_db_text(display_content)
+                encrypted_thinking = encrypt_db_text(thinking)
                 cursor.execute('''
                     INSERT INTO messages (id, conversation_id, role, content, display_content, thinking, 
                                         prompt_tokens, completion_tokens, total_tokens)
@@ -1368,7 +1405,7 @@ class ConversationDatabase:
                         prompt_tokens = EXCLUDED.prompt_tokens,
                         completion_tokens = EXCLUDED.completion_tokens,
                         total_tokens = EXCLUDED.total_tokens
-                ''', (message_id, conversation_id, role, content, display_content, thinking,
+                ''', (message_id, conversation_id, role, encrypted_content, encrypted_display, encrypted_thinking,
                       prompt_tokens, completion_tokens, total_tokens))
                 return True
         except Exception as e:
@@ -1521,15 +1558,19 @@ class SharedConversationDatabase:
                     messages = []
                     for row in cursor.fetchall():
                         msg = dict(row)
+                        if msg.get('content'):
+                            msg['content'] = decrypt_db_text(msg['content'])
+                        if msg.get('thinking'):
+                            msg['thinking'] = decrypt_db_text(msg['thinking'])
                         # Only include displayContent if it has a value
                         display_content = msg.pop('display_content', None)
                         if display_content:
-                            msg['displayContent'] = display_content
+                            msg['displayContent'] = decrypt_db_text(display_content)
                         messages.append(msg)
 
                     return {
                         'id': share['conversation_id'],
-                        'title': share['title'],
+                        'title': decrypt_db_text(share['title']),
                         'sharedBy': share.get('email') or share['username'],
                         'messages': messages,
                         'createdAt': str(share['created_at']) if share.get('created_at') else None,
@@ -1560,10 +1601,14 @@ class SharedConversationDatabase:
                     messages = []
                     for row in cursor.fetchall():
                         msg = dict(row)
+                        if msg.get('content'):
+                            msg['content'] = decrypt_db_text(msg['content'])
+                        if msg.get('thinking'):
+                            msg['thinking'] = decrypt_db_text(msg['thinking'])
                         # Convert column names if needed (display_content -> displayContent)
                         dc = msg.pop('display_content', None)
                         if dc:
-                            msg['displayContent'] = dc
+                            msg['displayContent'] = decrypt_db_text(dc)
                         messages.append(msg)
                     
                     # Get Mini Verse details for context
@@ -1572,7 +1617,7 @@ class SharedConversationDatabase:
                     
                     return {
                         'id': share['conversation_id'],
-                        'title': share['title'],
+                        'title': decrypt_db_text(share['title']),
                         'sharedBy': share.get('email') or share['username'],
                         'messages': messages,
                         'createdAt': str(share['created_at']) if share.get('created_at') else None,
@@ -1726,7 +1771,7 @@ class MiniVerseDatabase:
                     INSERT INTO mini_verses (id, user_id, name, description, domain, system_prompt,
                                             icon, color, enable_web_search, enable_agentic, is_shared, is_draft)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ''', (mini_verse_id, user_id, name, description, domain, system_prompt,
+                ''', (mini_verse_id, user_id, name, encrypt_db_text(description), domain, encrypt_db_text(system_prompt),
                       icon, color, enable_web_search, enable_agentic, is_shared, is_draft))
                 print(f"[DEBUG] Mini Verse created successfully: {mini_verse_id}")
                 return True
@@ -1754,7 +1799,14 @@ class MiniVerseDatabase:
                 else:
                     cursor.execute('SELECT * FROM mini_verses WHERE id = %s AND is_active = TRUE', (mini_verse_id,))
                 row = cursor.fetchone()
-                return dict(row) if row else None
+                if row:
+                    mv_dict = dict(row)
+                    if mv_dict.get('system_prompt'):
+                        mv_dict['system_prompt'] = decrypt_db_text(mv_dict['system_prompt'])
+                    if mv_dict.get('description'):
+                        mv_dict['description'] = decrypt_db_text(mv_dict['description'])
+                    return mv_dict
+                return None
         except Exception as e:
             print(f"Error getting Mini Verse: {e}")
             return None
@@ -1769,8 +1821,8 @@ class MiniVerseDatabase:
                     # Include owned, shared with all, and shared specifically with this user
                     cursor.execute('''
                         SELECT DISTINCT mv.*,
-                               CASE WHEN mv.user_id = %s THEN TRUE ELSE FALSE END as is_owner,
-                               u.username as owner_username, u.email as owner_email
+                                CASE WHEN mv.user_id = %s THEN TRUE ELSE FALSE END as is_owner,
+                                u.username as owner_username, u.email as owner_email
                         FROM mini_verses mv
                         LEFT JOIN users u ON mv.user_id = u.id
                         LEFT JOIN mini_verse_user_shares mus ON mv.id = mus.mini_verse_id AND mus.user_id = %s
@@ -1786,7 +1838,15 @@ class MiniVerseDatabase:
                         WHERE mv.user_id = %s AND mv.is_active = TRUE
                         ORDER BY mv.updated_at DESC
                     ''', (user_id,))
-                return [dict(row) for row in cursor.fetchall()]
+                results = []
+                for row in cursor.fetchall():
+                    mv_dict = dict(row)
+                    if mv_dict.get('system_prompt'):
+                        mv_dict['system_prompt'] = decrypt_db_text(mv_dict['system_prompt'])
+                    if mv_dict.get('description'):
+                        mv_dict['description'] = decrypt_db_text(mv_dict['description'])
+                    results.append(mv_dict)
+                return results
         except Exception as e:
             print(f"Error getting user Mini Verses: {e}")
             return []
@@ -1802,6 +1862,10 @@ class MiniVerseDatabase:
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
+                if 'system_prompt' in updates:
+                    updates['system_prompt'] = encrypt_db_text(updates['system_prompt'])
+                if 'description' in updates:
+                    updates['description'] = encrypt_db_text(updates['description'])
                 set_clause = ', '.join([f"{k} = %s" for k in updates.keys()])
                 values = list(updates.values()) + [mini_verse_id, user_id]
                 cursor.execute(f'''
@@ -1937,7 +2001,15 @@ class MiniVerseDatabase:
                     WHERE mv.is_shared = TRUE AND mv.is_active = TRUE
                     ORDER BY mv.updated_at DESC
                 ''')
-                return [dict(row) for row in cursor.fetchall()]
+                results = []
+                for row in cursor.fetchall():
+                    mv_dict = dict(row)
+                    if mv_dict.get('system_prompt'):
+                        mv_dict['system_prompt'] = decrypt_db_text(mv_dict['system_prompt'])
+                    if mv_dict.get('description'):
+                        mv_dict['description'] = decrypt_db_text(mv_dict['description'])
+                    results.append(mv_dict)
+                return results
         except Exception as e:
             print(f"Error getting shared Mini Verses: {e}")
             return []
@@ -2003,7 +2075,7 @@ class MiniVerseDatabase:
                 cursor.execute('''
                     INSERT INTO mini_verse_conversations (id, mini_verse_id, user_id, title)
                     VALUES (%s, %s, %s, %s)
-                ''', (conversation_id, mini_verse_id, user_id, title))
+                ''', (conversation_id, mini_verse_id, user_id, encrypt_db_text(title)))
                 return True
         except Exception as e:
             print(f"Error creating Mini Verse conversation: {e}")
@@ -2020,7 +2092,12 @@ class MiniVerseDatabase:
                 else:
                     cursor.execute('SELECT * FROM mini_verse_conversations WHERE id = %s', (conversation_id,))
                 row = cursor.fetchone()
-                return dict(row) if row else None
+                if row:
+                    conv_dict = dict(row)
+                    if conv_dict.get('title'):
+                        conv_dict['title'] = decrypt_db_text(conv_dict['title'])
+                    return conv_dict
+                return None
         except Exception as e:
             print(f"Error getting Mini Verse conversation: {e}")
             return None
@@ -2039,6 +2116,8 @@ class MiniVerseDatabase:
                 conversations = []
                 for row in cursor.fetchall():
                     conv = dict(row)
+                    if conv.get('title'):
+                        conv['title'] = decrypt_db_text(conv['title'])
                     if conv.get('created_at'):
                         conv['createdAt'] = int(conv['created_at'].timestamp() * 1000)
                     if conv.get('updated_at'):
@@ -2058,6 +2137,10 @@ class MiniVerseDatabase:
         try:
             with get_db_connection() as conn:
                 cursor = conn.cursor()
+                encrypted_content = encrypt_db_text(content)
+                encrypted_display = encrypt_db_text(display_content)
+                encrypted_thinking = encrypt_db_text(thinking)
+                encrypted_enhanced = encrypt_db_text(enhanced_prompt)
                 cursor.execute('''
                     INSERT INTO mini_verse_messages
                     (id, conversation_id, role, content, timestamp, display_content, thinking, enhanced_prompt,
@@ -2071,8 +2154,8 @@ class MiniVerseDatabase:
                         prompt_tokens = EXCLUDED.prompt_tokens,
                         completion_tokens = EXCLUDED.completion_tokens,
                         total_tokens = EXCLUDED.total_tokens
-                ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking,
-                      enhanced_prompt, prompt_tokens, completion_tokens, total_tokens))
+                ''', (message_id, conversation_id, role, encrypted_content, timestamp, encrypted_display, encrypted_thinking,
+                      encrypted_enhanced, prompt_tokens, completion_tokens, total_tokens))
                 cursor.execute('''
                     UPDATE mini_verse_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = %s
                 ''', (conversation_id,))
@@ -2090,7 +2173,19 @@ class MiniVerseDatabase:
                 cursor.execute('''
                     SELECT * FROM mini_verse_messages WHERE conversation_id = %s ORDER BY timestamp ASC
                 ''', (conversation_id,))
-                return [dict(row) for row in cursor.fetchall()]
+                results = []
+                for row in cursor.fetchall():
+                    msg = dict(row)
+                    if msg.get('content'):
+                        msg['content'] = decrypt_db_text(msg['content'])
+                    if msg.get('display_content'):
+                        msg['display_content'] = decrypt_db_text(msg['display_content'])
+                    if msg.get('thinking'):
+                        msg['thinking'] = decrypt_db_text(msg['thinking'])
+                    if msg.get('enhanced_prompt'):
+                        msg['enhanced_prompt'] = decrypt_db_text(msg['enhanced_prompt'])
+                    results.append(msg)
+                return results
         except Exception as e:
             print(f"Error getting Mini Verse messages: {e}")
             return []
