@@ -329,7 +329,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, miniVerseSecti
 
         <div className="conversations-list">
           {/* Filter out pending conversations that haven't received an AI response yet */}
-          {conversations.filter(conv => !conv.isPendingSave).map((conv) => (
+          {[...conversations]
+            .filter(conv => !conv.isPendingSave)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((conv) => (
             <div
               key={conv.id}
               className={`conversation-item ${currentConversation?.id === conv.id ? 'active' : ''

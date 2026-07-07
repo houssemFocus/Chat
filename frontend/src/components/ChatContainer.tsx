@@ -3,7 +3,6 @@ import { Share2 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
-import { ModelSelector } from './ModelSelector';
 import { Message, FileAttachment, TokenUsage, ToolUsage } from '../types';
 import { ToastContainer, ToastType } from './Toast';
 
@@ -673,7 +672,6 @@ END OF FILE ${index + 1}: ${file.filename}
       <div className="chat-container">
         <div className="chat-header">
           <div className="chat-header-left">
-            <ModelSelector />
           </div>
           <div className="chat-header-actions">
             <button

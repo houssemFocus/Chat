@@ -150,7 +150,12 @@ def fetch_url_content(url: str, max_length: int = 8000) -> dict:
 
 from google.adk.models import BaseLlm, LlmRequest, LlmResponse
 # Create the ADK agent with Ollama via LiteLLM
-def create_agent(model_name: str = f"llmverse_chat/{DEFAULT_MODEL}") -> Agent:
+def create_agent(
+    model_name: str = f"llmverse_chat/{DEFAULT_MODEL}",
+    temperature: Optional[float] = None,
+    frequency_penalty: Optional[float] = None,
+    presence_penalty: Optional[float] = None,
+) -> Agent:
     """
     Create an ADK agent with multiple capabilities using LiteLLM.
 
@@ -160,9 +165,28 @@ def create_agent(model_name: str = f"llmverse_chat/{DEFAULT_MODEL}") -> Agent:
     Returns:
         An ADK Agent instance
     """
-    # Determine model engine
-    model_engine = LiteLlm(model=model_name)
-    print(f"[Agent] Using LiteLLM engine for {model_name}")
+    if temperature is None:
+        from llm_config import get_llm_temperature
+        temperature = get_llm_temperature()
+    if frequency_penalty is None:
+        from llm_config import get_llm_frequency_penalty
+        frequency_penalty = get_llm_frequency_penalty()
+    if presence_penalty is None:
+        from llm_config import get_llm_presence_penalty
+        presence_penalty = get_llm_presence_penalty()
+
+    from llm_config import get_llmverse_base_url, get_llmverse_api_key
+    # Determine model engine with OpenAI provider fallback settings
+    model_engine = LiteLlm(
+        model=model_name,
+        custom_llm_provider="openai",
+        api_base=get_llmverse_base_url() + "/v1",
+        api_key=get_llmverse_api_key(),
+        temperature=temperature,
+        frequency_penalty=frequency_penalty,
+        presence_penalty=presence_penalty
+    )
+    print(f"[Agent] Using LiteLLM engine for {model_name} (temp={temperature}, freq={frequency_penalty}, pres={presence_penalty})")
 
     return Agent(
         name='FocusMindAgent',
@@ -261,11 +285,32 @@ _agent_cache: Dict[str, Agent] = {}
 _session_service = InMemorySessionService()
 
 
-def get_agent(model_name: str = f"llmverse_chat/{DEFAULT_MODEL}") -> Agent:
+def get_agent(
+    model_name: str = f"llmverse_chat/{DEFAULT_MODEL}",
+    temperature: Optional[float] = None,
+    frequency_penalty: Optional[float] = None,
+    presence_penalty: Optional[float] = None,
+) -> Agent:
     """Get or create an agent for the given model."""
-    if model_name not in _agent_cache:
-        _agent_cache[model_name] = create_agent(model_name)
-    return _agent_cache[model_name]
+    if temperature is None:
+        from llm_config import get_llm_temperature
+        temperature = get_llm_temperature()
+    if frequency_penalty is None:
+        from llm_config import get_llm_frequency_penalty
+        frequency_penalty = get_llm_frequency_penalty()
+    if presence_penalty is None:
+        from llm_config import get_llm_presence_penalty
+        presence_penalty = get_llm_presence_penalty()
+
+    cache_key = (model_name, temperature, frequency_penalty, presence_penalty)
+    if cache_key not in _agent_cache:
+        _agent_cache[cache_key] = create_agent(
+            model_name=model_name,
+            temperature=temperature,
+            frequency_penalty=frequency_penalty,
+            presence_penalty=presence_penalty
+        )
+    return _agent_cache[cache_key]
 
 
 async def adk_chat_stream(
@@ -302,31 +347,20 @@ async def adk_chat_stream(
     usage_token = agent_token_usage_ctx.set(usage)
 
     # Get or create the agent
-    agent = get_agent(model_name)
+    agent = get_agent(
+        model_name=model_name,
+        temperature=temperature,
+        frequency_penalty=frequency_penalty,
+        presence_penalty=presence_penalty
+    )
 
     # Create a runner for this request
     app_name = "chatverse_agent"
-    
-    # Configure runner with temperature if provided
-    runner_config = {}
-    if temperature is not None:
-        runner_config['temperature'] = temperature
-    
-    if frequency_penalty is None:
-        from llm_config import get_llm_frequency_penalty
-        frequency_penalty = get_llm_frequency_penalty()
-    runner_config['frequency_penalty'] = frequency_penalty
-
-    if presence_penalty is None:
-        from llm_config import get_llm_presence_penalty
-        presence_penalty = get_llm_presence_penalty()
-    runner_config['presence_penalty'] = presence_penalty
 
     runner = Runner(
         agent=agent,
         app_name=app_name,
-        session_service=_session_service,
-        config=runner_config
+        session_service=_session_service
     )
 
     # Create or get session for this conversation
@@ -489,30 +523,19 @@ async def adk_chat(
     usage_token = agent_token_usage_ctx.set(usage)
 
     # Get or create the agent
-    agent = get_agent(model_name)
+    agent = get_agent(
+        model_name=model_name,
+        temperature=temperature,
+        frequency_penalty=frequency_penalty,
+        presence_penalty=presence_penalty
+    )
     
     app_name = "chatverse_agent_sync"
     
-    # Configure runner with temperature if provided
-    runner_config = {}
-    if temperature is not None:
-        runner_config['temperature'] = temperature
-
-    if frequency_penalty is None:
-        from llm_config import get_llm_frequency_penalty
-        frequency_penalty = get_llm_frequency_penalty()
-    runner_config['frequency_penalty'] = frequency_penalty
-
-    if presence_penalty is None:
-        from llm_config import get_llm_presence_penalty
-        presence_penalty = get_llm_presence_penalty()
-    runner_config['presence_penalty'] = presence_penalty
-
     runner = Runner(
         agent=agent,
         app_name=app_name,
-        session_service=_session_service,
-        config=runner_config
+        session_service=_session_service
     )
     
     session_id = f"{user_id}_{conversation_id}_sync"

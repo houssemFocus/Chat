@@ -364,12 +364,12 @@ export const MiniVerseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const response = await fetch(`/api/miniverses/${miniVerseId}/conversations`, getFetchOptions());
       if (response.ok) {
         const data = await response.json();
-        const convs = (data.conversations || []).map((c: { id: string; title: string; created_at?: number; updated_at?: number }) => ({
+        const convs = (data.conversations || []).map((c: { id: string; title: string; createdAt?: number; updatedAt?: number }) => ({
           id: c.id,
           mini_verse_id: miniVerseId,
           title: c.title || 'Chat',
-          createdAt: c.created_at || Date.now(),
-          updatedAt: c.updated_at || Date.now(),
+          createdAt: c.createdAt || Date.now(),
+          updatedAt: c.updatedAt || Date.now(),
           messages: [],
         }));
         // Only update global conversations state if loading for the current Mini Verse

@@ -862,15 +862,19 @@ class ConversationDatabase:
 
     @staticmethod
     def get_user_conversations(user_id: int) -> List[Dict[str, Any]]:
-        """Get all conversations for a user."""
+        """Get all conversations for a user, ordered by latest message time."""
         from datetime import datetime
         with get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                SELECT id, title, created_at, updated_at
-                FROM conversations
-                WHERE user_id = ?
-                ORDER BY updated_at DESC
+                SELECT c.id, c.title, c.created_at, c.updated_at,
+                       COALESCE(
+                           (SELECT MAX(timestamp) FROM messages WHERE conversation_id = c.id),
+                           CAST((strftime('%s', c.created_at)) AS INTEGER) * 1000
+                       ) as last_msg_time
+                FROM conversations c
+                WHERE c.user_id = ?
+                ORDER BY last_msg_time DESC
             ''', (user_id,))
             rows = cursor.fetchall()
             conversations = []
@@ -880,12 +884,15 @@ class ConversationDatabase:
                 if conv.get('created_at'):
                     dt = datetime.fromisoformat(conv['created_at'].replace(' ', 'T'))
                     conv['createdAt'] = int(dt.timestamp() * 1000)
-                if conv.get('updated_at'):
+                if conv.get('last_msg_time'):
+                    conv['updatedAt'] = conv['last_msg_time']
+                elif conv.get('updated_at'):
                     dt = datetime.fromisoformat(conv['updated_at'].replace(' ', 'T'))
                     conv['updatedAt'] = int(dt.timestamp() * 1000)
-                # Remove the snake_case versions
+                # Remove the snake_case and temporary versions
                 conv.pop('created_at', None)
                 conv.pop('updated_at', None)
+                conv.pop('last_msg_time', None)
                 conversations.append(conv)
             return conversations
 
@@ -1093,6 +1100,11 @@ class ConversationDatabase:
                     (id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (message_id, conversation_id, role, content, timestamp, display_content, thinking, prompt_tokens, completion_tokens, total_tokens))
+                # Update conversation updated_at
+                cursor.execute('''
+                    UPDATE conversations SET updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                ''', (conversation_id,))
                 conn.commit()
                 return True
         except Exception as e:

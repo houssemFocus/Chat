@@ -408,10 +408,10 @@ export const MiniVerseSidebar: React.FC<MiniVerseSidebarProps> = ({
                 {expandedMiniVerses.has(mv.id) && (
                   <div className="miniverse-conversations" role="list" aria-label={t.conversations}>
                     {(() => {
-                      // Use cached conversations, or fall back to global conversations if this is the current Mini Verse
-                      // Filter out pending conversations that haven't received an AI response yet
                       const allConversations = conversationsCache[mv.id] || (currentMiniVerse?.id === mv.id ? conversations : []);
-                      const mvConversations = allConversations.filter(conv => !conv.isPendingSave);
+                      const mvConversations = [...allConversations]
+                        .filter(conv => !conv.isPendingSave)
+                        .sort((a, b) => b.updatedAt - a.updatedAt);
                       return mvConversations.length > 0 ? (
                         mvConversations.map((conv) => {
                           const isConvActive = currentConversation?.id === conv.id;

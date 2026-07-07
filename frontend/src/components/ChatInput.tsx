@@ -197,8 +197,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSend, disabled, conversa
             type="button"
             className={`agentic-mode-toggle ${settings.agenticMode ? 'active' : ''}`}
             onClick={toggleAgenticMode}
-            disabled={true}
-            title="Agentic mode is temporarily disabled"
+            disabled={disabled}
+            title={settings.agenticMode ? t.agenticModeEnabled : t.agenticModeDisabled}
           >
             <Sparkles size={20} />
           </button>
